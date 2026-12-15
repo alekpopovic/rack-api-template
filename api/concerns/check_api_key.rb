@@ -55,7 +55,7 @@ module CheckApiKey
       request.set_header("rack_api.scopes", claims["scope"].to_s.split)
       request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end
-    settings.plans[client]&.charge(settings.app_name)
+    settings.plan(client)&.charge(settings.app_name)
     RackApi::Deadline.remaining(request.env)
   end
 end

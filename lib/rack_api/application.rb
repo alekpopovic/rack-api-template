@@ -13,6 +13,7 @@ module RackApi
         Rack::Builder.new do
           use(Rack::Head)
           use(Middleware::RequestContext, metrics: metrics, settings: settings, logger: logger)
+          map("/billing/webhook") { run(Billing.new(settings)) } if settings.billing
           map("/admin") { run(Admin.build(settings)) } if settings.admin_enabled
           map("/oauth/token") { run(TokenEndpoint.new(settings)) } if settings.oauth
           map("/metrics") { run(metrics) } unless settings.metrics_token.empty?

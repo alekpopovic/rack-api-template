@@ -52,7 +52,7 @@ module RackApi
         run!("clamdscan", "--fdpass", "--no-summary", source)
         digest = Digest::SHA256.file(source).hexdigest
         settings = RackApi.settings
-        settings.plans[@tenant]&.charge(settings.app_name, bytes: File.size(source)) unless resume
+        settings.plan(@tenant)&.charge(settings.app_name, bytes: File.size(source)) unless resume
         multipart(source, @prefix + id, digest, resume)
         return [] unless images
 

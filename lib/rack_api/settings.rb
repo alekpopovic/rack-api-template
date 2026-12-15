@@ -16,10 +16,20 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :storage, :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :billing, :customers, :prices, :stripe_secret, :storage, :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @billing = boolean("BILLING_ENABLED", false)
+      if @billing
+        @customers = JSON.parse(required("STRIPE_CUSTOMERS"))
+        @prices = JSON.parse(required("STRIPE_PRICES"))
+        @stripe_secret = required("STRIPE_WEBHOOK_SECRET", minimum: 24)
+        unless [@customers, @prices].all? { |map| map.is_a?(Hash) && map.values.uniq.size == map.size && map.values.all? { |v| v.is_a?(String) && !v.empty? } } &&
+            (@prices.keys - Plan::TIERS.keys).empty?
+          raise ArgumentError, "Invalid billing mapping"
+        end
+      end
       @storage = boolean("STORAGE_ENABLED", false)
       @claim_rules = JSON.parse(@env.fetch("OIDC_RULES", "{}"))
       unless @claim_rules.is_a?(Hash) && @claim_rules.values.all? { |rule| rule.is_a?(Hash) && (rule.keys - %w[role team verified]).empty? }
@@ -162,8 +172,15 @@ module RackApi
       @redis_options = { **options, url: redis_url, db: integer("REDIS_DB", 1, 0..15), network_timeout: integer("REDIS_NETWORK_TIMEOUT", 2, 1..60), pool_timeout: integer("REDIS_POOL_TIMEOUT", 2, 1..60) }.freeze
     end
 
+    def plan(tenant)
+      return plans[tenant] unless billing && customers.key?(tenant)
+
+      tier = Database.with_connection { |db| db[:subscriptions].where(tenant_id: tenant).get(:tier) }
+      Plan.new(tenant, { "tier" => tier || "free" })
+    end
+
     def database_enabled?
-      @managed_keys || @durable || @audit_days.positive? || @jobs_enabled || @audit_enabled || @records_enabled || @outbox_enabled || @retention_days.positive?
+      @billing || @managed_keys || @durable || @audit_days.positive? || @jobs_enabled || @audit_enabled || @records_enabled || @outbox_enabled || @retention_days.positive?
     end
 
     def production?

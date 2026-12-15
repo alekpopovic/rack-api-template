@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts files audit flags database tables locks queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts billing files audit flags database tables locks queries indexes backups edges cache system builds].freeze
     FORMS = {
       "files" => { "restore_file" => %w[tenant id version] },
       "clients" => { "suspend" => ["tenant"] },
@@ -177,7 +177,7 @@ module RackApi
         ids = @settings.configured_clients
         ids |= Database.with_connection { |db| db[:managed_keys].distinct.select_map(:tenant_id) } if @settings.managed_keys
         return (ids | @settings.plans.keys).map do |id|
-          usage = @settings.plans[id]&.usage(@settings.app_name) || { tier: "standard", today: nil, month: nil, uploaded: nil }
+          usage = @settings.plan(id)&.usage(@settings.app_name) || { tier: "standard", today: nil, month: nil, uploaded: nil }
           { tenant: id, limit: @settings.client_limits.fetch(id, @settings.client_limit) }.merge(usage)
         end
       end
@@ -199,6 +199,8 @@ module RackApi
             { resource: table, tenant: row[:tenant_id], reference: row[key] }
           end
         end
+      when "billing"
+        db[:billing_events].select_group(:tenant_id, :currency, :kind).select_append { [count(:id).as(:events), sum(:paid).as(:paid_minor_units)] }.limit(100).all
       when "history"
         db[:job_transitions].reverse(:id).limit(100).all
       when "edges"

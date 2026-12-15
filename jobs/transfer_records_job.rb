@@ -22,7 +22,7 @@ class TransferRecordsJob < ApplicationJob
           import(repo, body, key.end_with?(".csv"))
         else
           body = export(repo, key.end_with?(".csv"))
-          settings.plans[tenant]&.charge(settings.app_name, bytes: body.bytesize)
+          settings.plan(tenant)&.charge(settings.app_name, bytes: body.bytesize)
           storage.put_object(**object, body: body)
         end
       end

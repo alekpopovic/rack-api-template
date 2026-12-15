@@ -18,7 +18,7 @@ module RackApi
       end
 
       def enabled?(feature)
-        flags = RackApi.settings.plans[@tenant]&.flags
+        flags = RackApi.settings.plan(@tenant)&.flags
         return flags[feature.to_s] if flags&.key?(feature.to_s)
 
         if RackApi.settings.database_enabled?
@@ -31,7 +31,7 @@ module RackApi
 
       def upload(io, client: nil, bucket: ENV.fetch("S3_BUCKET"))
         require "aws-sdk-s3"
-        RackApi.settings.plans[@tenant]&.charge(RackApi.settings.app_name, bytes: io.size)
+        RackApi.settings.plan(@tenant)&.charge(RackApi.settings.app_name, bytes: io.size)
         key = "#{@tenant}/#{SecureRandom.uuid}"
         (client || Aws::S3::Client.new(force_path_style: ENV.key?("AWS_ENDPOINT_URL_S3"))).put_object(bucket: bucket, key: key, body: io)
         key

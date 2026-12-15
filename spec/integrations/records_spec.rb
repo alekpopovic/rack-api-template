@@ -54,6 +54,23 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "accepts signed billing events once and resists stale plan changes" do
+      key = SecureRandom.hex(32)
+      config = settings_for("BILLING_ENABLED" => "true", "DATABASE_URL" => ENV.fetch("TEST_DATABASE_URL"),
+        "STRIPE_CUSTOMERS" => '{"shop":"cus_demo"}', "STRIPE_PRICES" => '{"pro":"price_demo"}', "STRIPE_WEBHOOK_SECRET" => key)
+      endpoint = Rack::MockRequest.new(RackApi::Billing.new(config, client: double))
+      expect(endpoint.post("/", input: "{}").status).to(eq(400))
+      [2, 2, 1].each do |n|
+        data = { customer: "cus_demo", status: n == 1 ? "canceled" : "active", items: { data: [{ price: { id: "price_demo" } }] } }
+        body = JSON.generate(object: "event", id: "evt_#{n}", type: "customer.subscription.updated", created: n, data: { object: data })
+        now = Time.now.to_i
+        signature = OpenSSL::HMAC.hexdigest("sha256", key, "#{now}.#{body}")
+        expect(endpoint.post("/", input: body, "HTTP_STRIPE_SIGNATURE" => "t=#{now},v1=#{signature}").status).to(eq(204))
+      end
+      expect(config.plan("shop").tier).to(eq("pro"))
+      expect(db[:billing_events].count).to(eq(2))
+    end
+
     it "deduplicates transactional consumers and replays failed events" do
       bus = RackApi::EventBus.new(db, group: "billing", schemas: { ["order", 1] => ->(data) { data.key?("sku") } })
       event = { "tenant" => "shop", "type" => "order", "version" => 1, "data" => { "sku" => "x" }, "id" => "unique" }

@@ -354,6 +354,9 @@ GEM
       terminal-table (>= 2, < 5)
       uri (>= 0.12.0)
     stringio (3.2.0)
+    stripe (21.1.0)
+      bigdecimal
+      logger
     strscan (3.2.0)
     terminal-table (4.1.0)
       unicode-display_width (>= 1.1.1, < 4)
@@ -418,6 +421,7 @@ DEPENDENCIES
   simplecov
   stackprof
   steep
+  stripe
   zeitwerk
 
 RUBY VERSION

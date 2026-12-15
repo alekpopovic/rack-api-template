@@ -1,0 +1,17 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+action, tenant, value, id = ARGV
+abort "Enable billing first" unless RackApi.settings.billing
+billing = RackApi::Billing.new(RackApi.settings)
+case action
+when "invoices" then puts JSON.generate(billing.invoices(tenant))
+when "meter" then billing.meter(tenant, Integer(value), id)
+when "checkout", "portal"
+  url = action=="portal" ? billing.portal(tenant) : billing.checkout(tenant, value, trial: Integer(ARGV.fetch(3, "0")), coupon: ARGV[4])
+  file = "tmp/billing-#{SecureRandom.hex(8)}.url"
+  File.open(file, "wx", 0o600) { |out| out.write(url) }
+  puts file
+else abort "Choose checkout, portal, invoices or meter"
+end

@@ -400,3 +400,7 @@ Enable REALTIME_ENABLED with integrations, the compose.realtime.yaml overlay, ma
 
 ### Managed files
 Enable S3 bucket versioning and STORAGE_ENABLED for the Files admin page. Use the integrations bundle and a worker host with clamd, clamdscan and libvips including AVIF and WebP. Run bin/files upload shop logo ./logo.png --images and use resume with identical arguments if interrupted. Private checkpoints live under tmp. CDN_ORIGIN prefixes derivative URLs. Keep originals private. Run bin/files cleanup shop to preview abandoned uploads older than seven days, then append --apply to abort them. Restrict this CLI to trusted operators. Direct S3 transfer URLs have a separate ingestion path and require their own scanning policy.
+
+### Stripe subscriptions
+Use the billing profile and integrations. Specify STRIPE_API_KEY, STRIPE_WEBHOOK_SECRET, unique STRIPE_CUSTOMERS and STRIPE_PRICES JSON maps and an HTTPS BILLING_RETURN_URL. Use one subscription per customer. Forward invoice.paid, invoice.payment_failed and customer.subscription.created, updated and deleted events to /billing/webhook. Active and trialing prices map to plans. Other statuses fall back to free. Admin Billing reports invoice receipts in minor currency units and failed payments. Start in Stripe test mode.
+Run bin/billing checkout shop pro 14 COUPON_ID or bin/billing portal shop to create private links. Run bin/billing invoices shop for invoice status. Configure an api_requests meter and use bin/billing meter shop COUNT UNIQUE_BATCH_ID to submit usage. Reuse the same ID on retries.
