@@ -153,7 +153,10 @@ module RackApi
       when "clients"
         ids = @settings.configured_clients
         ids |= Database.with_connection { |db| db[:managed_keys].distinct.select_map(:tenant_id) } if @settings.managed_keys
-        return ids.map { |id| { tenant: id, limit: @settings.client_limits.fetch(id, @settings.client_limit) } }
+        return (ids | @settings.plans.keys).map do |id|
+          usage = @settings.plans[id]&.usage(@settings.app_name) || { tier: "standard", today: nil, month: nil, uploaded: nil }
+          { tenant: id, limit: @settings.client_limits.fetch(id, @settings.client_limit) }.merge(usage)
+        end
       end
       return [{ status: "Database profile disabled" }] unless @settings.database_enabled?
 

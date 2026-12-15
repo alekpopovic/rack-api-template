@@ -16,9 +16,11 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :standbys, :archive_months
+    attr_reader :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
+      @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @plans = JSON.parse(@env.fetch("CLIENT_PLANS", "{}")).to_h { |id, options| [id, Plan.new(id, options)] }
       @standbys = @env.fetch("WRITER_CANDIDATES", "").split(",")
       @archive_months = integer("ARCHIVE_MONTHS", 0, 0..120)
       @admin_enabled = boolean("ADMIN_ENABLED", false)

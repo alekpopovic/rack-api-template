@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+action, tenant = ARGV
+abort "Usage: bin/tenant summary|export|purge TENANT" unless %w[summary export purge].include?(action) && tenant&.match?(/\A[\w-]{1,64}\z/)
+db = RackApi::Database.writer
+db.transaction(isolation: :repeatable) do
+  db.get(Sequel.function(:set_config, "rack.tenant", tenant, true))
+  tables = RackApi::ResourceTables::ALL.reverse + [:batch_schedules, :batch_limits, :batch_jobs, :managed_keys, :audit_entries]
+  scopes = tables.to_h { |name| [name, db[name].where(tenant_id: tenant)] }
+  scopes[:outbox_events] = db[:outbox_events].where(Sequel.lit("payload->>'tenant_id' = ?", tenant))
+  case action
+  when "export"
+    file = "tenant-#{tenant}-#{Time.now.to_i}.jsonl"
+    File.open(file, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |out|
+      scopes.except(:managed_keys).each { |table, rows| rows.each { |row| out.puts JSON.generate(table: table, data: row) } }
+    end
+    puts file
+  when "purge"
+    abort "Stop writes, export first and set CONFIRM_PURGE to the tenant ID" unless ENV["CONFIRM_PURGE"] == tenant
+    db[:job_edges].where(child: scopes[:batch_jobs].select(:id)).delete
+    scopes.each_value(&:delete)
+  else
+    puts JSON.generate(scopes.transform_values(&:count))
+  end
+end

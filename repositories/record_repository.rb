@@ -123,6 +123,7 @@ class RecordRepository
   end
 
   def publish_many(rows, action)
+    @settings.plans[@tenant]&.verify(@db) unless action == "purged"
     return unless @publish
 
     type = "#{self.class::TABLE.to_s.singularize}.#{action}"

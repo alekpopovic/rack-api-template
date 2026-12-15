@@ -28,7 +28,7 @@ module CheckApiKey
       raise RackApi::Errors::RequestError.new("Invalid API key", status: 401, code: "API_KEY_ERROR")
     end
     client = access.client
-    unless settings.allowed_ip?(client, request.get_header("REMOTE_ADDR"))
+    if (settings.dedicated_tenant && client != settings.dedicated_tenant) || !settings.allowed_ip?(client, request.get_header("REMOTE_ADDR"))
       raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
     end
     operation = "#{controller_path}##{action_name}"
@@ -48,6 +48,7 @@ module CheckApiKey
         { tenant_id: client, scope: scope }, policy: ScopePolicy)
       request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end
+    settings.plans[client]&.charge(settings.app_name)
     RackApi::Deadline.remaining(request.env)
   end
 end

@@ -344,3 +344,8 @@ This project is released under the [MIT License](LICENSE).
 Set `ADMIN_SUBJECTS` to a JSON object mapping OIDC subject IDs to `reader` or `admin` to replace Basic auth.
 Use the integrations bundle and a trusted OIDC gateway forwarding signed bearer tokens with tenant_id and amr containing mfa on every request, including SSE. Configure the issuer and a dedicated audience. Writes still require ADMIN_WRITE and CSRF.
 The live graph uses browser Canvas and SSE snapshots every five seconds. Audit exports include at most 100 matching rows. Mount tmp/recovery.log from the backup runner for verified restore history. Last key activity depends on audit retention.
+
+### Tenant budgets
+CLIENT_PLANS maps clients to free, pro or enterprise tiers with optional daily/monthly request, storage (Postgres payload bytes including tombstones), uploads (monthly reserved bytes, including failed attempts) and flags overrides. See .env.example and RackApi::Plan for defaults. Zero means unlimited. Redis meters UTC periods and logs warnings from 90%. Enable persistence. Unlisted tenants keep existing limits.
+For a dedicated database run a separate deployment with DEDICATED_TENANT, isolated DATABASE_URL, workers, APP_NAME, Redis and bucket. Restrict issued credentials to that client.
+Run `bundle exec bin/tenant summary CLIENT` then export for a private JSONL copy. Offline purge requires CONFIRM_PURGE matching CLIENT. It removes tenant rows and managed keys. Separately expire receipts, archives, external objects, credentials, queues, counters and backups under your retention policy.

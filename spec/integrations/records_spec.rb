@@ -100,6 +100,19 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       check(404)
     end
 
+    it "rolls back storage excess and reports tenant counters" do
+      plan = RackApi::Plan.new("shop", { "tier" => "free", "storage" => 1 })
+      allow(settings).to(receive(:plans).and_return("shop" => plan))
+      repo = RecordRepository.new(db, tenant: "shop", settings: settings)
+      expect { repo.create("id", { value: 1 }) }.to(raise_error(RackApi::Errors::RequestError, /quota/))
+      expect(repo.find("id")).to(be_nil)
+      allow(RackApi::Middleware::Traffic).to(receive(:redis).and_return(30, 50, -1, [1, 2, 3]))
+      plan.charge("test")
+      plan.charge("test", bytes: 5)
+      expect { plan.charge("test") }.to(raise_error(RackApi::Errors::RequestError, /quota/))
+      expect(plan.usage("test")).to(include(today: 1, month: 2, uploaded: 3))
+    end
+
     it "expires audit rows and key grants without removing recent events" do
       allow(settings).to(receive(:audit_days).and_return(3))
       allow(RackApi).to(receive(:settings).and_return(settings))
