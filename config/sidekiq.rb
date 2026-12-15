@@ -1,20 +1,14 @@
 # frozen_string_literal: true
 
-require "sidekiq"
-require_relative "initializers/application"
+require_relative "boot"
+require "sidekiq-scheduler"
 
 Sidekiq.configure_server do |config|
-  config.concurrency = Application.config.max_threads_count
-  config.redis = {
-    url: Application.config.redis_url,
-    db: 1,
-  }
-  config.logger.formatter = Sidekiq::Logger::Formatters::JSON.new if Application.config.environment == "production"
-end
-
-Sidekiq.configure_client do |config|
-  config.redis = {
-    url: Application.config.redis_url,
-    db: 1,
-  }
+  config.concurrency = RackApi.settings.sidekiq_concurrency
+  config[:timeout] = RackApi.settings.sidekiq_timeout
+  config.redis = RackApi.settings.redis_options
+  config.logger = RackApi.logger
+  unless RackApi.settings.example_jobs_enabled?
+    config[:scheduler]&.fetch(:schedule, {})&.delete("hello_world")
+  end
 end
