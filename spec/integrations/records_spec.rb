@@ -54,6 +54,27 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "satisfies the inventory client contract against the real provider" do
+      contract = JSON.parse(File.read("spec/consumers/inventory.json"))
+      post contract.fetch("path"), JSON.generate(contract.fetch("request"))
+      check(201)
+      get contract.fetch("path")
+      check(200)
+      item = json_body.fetch("data").first
+      expect(contract.fetch("required") - item.keys).to(be_empty)
+      expect(item).to(include(contract.fetch("request")))
+    end
+
+    it "upgrades an existing previous-release tenant without changing record versions" do
+      RackApi::Database.migrate(db, target: 8)
+      db[:records].insert(tenant_id: "old", external_id: "retained", payload: Sequel.pg_jsonb({ x: 2 }), lock_version: 7)
+      RackApi::Database.migrate(db)
+      row = RecordRepository.new(db, tenant: "old").find("retained")
+      expect(row[:lock_version]).to(eq(7))
+      expect(row[:payload]["x"]).to(eq(2))
+      expect(db.table_exists?(:subscriptions)).to(be(true))
+    end
+
     it "accepts signed billing events once and resists stale plan changes" do
       key = SecureRandom.hex(32)
       config = settings_for("BILLING_ENABLED" => "true", "DATABASE_URL" => ENV.fetch("TEST_DATABASE_URL"),

@@ -7,12 +7,15 @@ settings = RackApi::Settings.new("RACK_ENV" => "test", "CLIENT_API_KEY" => Secur
 client = Rack::MockRequest.new(RackApi::Application.build(settings: settings, logger: Logger.new(File::NULL)))
 rounds = Integer(ENV.fetch("MEMORY_ROUNDS", "6"))
 abort "Expected at least six rounds" if rounds < 6
-samples = rounds.times.map do
+finish = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Integer(ENV.fetch("MEMORY_SECONDS", "0"))
+samples = []
+while samples.size < rounds || Process.clock_gettime(Process::CLOCK_MONOTONIC) < finish
   250.times do
     abort "Request failed" unless client.get("/api/v1/examples", "HTTP_API_KEY" => settings.api_key).status == 200
   end
   GC.start(full_mark: true, immediate_sweep: true)
-  GC.stat(:heap_live_slots)
+  samples << GC.stat(:heap_live_slots)
+  abort "Sustained retained-object growth" if samples.size >= 6 && samples.last(5).each_cons(2).all? { |a,b| b > a + 200 }
 end
 puts JSON.generate(live_slots: samples)
 abort "Sustained retained-object growth" if samples.drop(1).each_cons(2).all? { |a,b| b > a + 200 }

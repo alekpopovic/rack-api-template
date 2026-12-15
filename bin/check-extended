@@ -14,8 +14,8 @@ cleanup() {
   docker network rm "$name" >/dev/null
 }
 trap cleanup EXIT
-docker run --network "$name" --network-alias postgres --name "$name-db" -d -e POSTGRES_PASSWORD postgres:16.16-alpine >/dev/null
-docker run --network "$name" --network-alias redis --name "$name-redis" -d redis:7.4-alpine >/dev/null
+docker run --network "$name" --network-alias postgres --name "$name-db" -d -e POSTGRES_PASSWORD "${POSTGRES_TEST_IMAGE:-postgres:16.16-alpine}" >/dev/null
+docker run --network "$name" --network-alias redis --name "$name-redis" -d "${REDIS_TEST_IMAGE:-redis:7.4-alpine}" >/dev/null
 for i in {1..60}; do
   docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
   sleep 0.5

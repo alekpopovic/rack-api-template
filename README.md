@@ -411,3 +411,7 @@ MONITORING_ENABLED adds worker RSS, YJIT and GC metrics. Grafana presents these 
 ### Interactive project creation
 Run rack-api-template new for prompts or rack-api-template new shop-api --postgres --redis --sidekiq --auth --admin --storage --billing --monitoring --docker. Redis is already part of Compose. Run bin/module doctor before starting. The --all preset remains the local platform without paid services. The auth preset uses a disposable development issuer. Replace it for production.
 Use bin/generate module NAME to install a known module or scaffold a new manifest and boot file. Use bin/generate auth and bin/generate websocket notifications. Additional read-only integration generators support github, openai and sendgrid using GITHUB_API_KEY, OPENAI_API_KEY or SENDGRID_API_KEY. Twilio uses TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
+
+### Extended QA
+Use make test-flaky (REPEATS controls seeded runs), make test-versions for isolated PostgreSQL 16/17 and Redis 7/8, or make memory-soak for a two-hour memory run (MEMORY_SECONDS controls bin/memory-check). POSTGRES_TEST_IMAGE and REDIS_TEST_IMAGE override the disposable test images. Reproduce individual failures using the reported seed. Consumer contracts live in spec/consumers.
+Run UPDATE_VISUAL=1 make test-browser to save a local navigation baseline. Subsequent browser checks compare it with the same Chrome build, font set and viewport. Changes to live metrics are excluded.

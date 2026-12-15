@@ -99,7 +99,7 @@ test-performance: benchmark
 mutation:
 	@test -n "$$MUTANT_USAGE" || (echo "Set MUTANT_USAGE for your project"; exit 1)
 	BUNDLE_WITH=mutation bundle install
-	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call' 'Records::Update#call'
+	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call' 'Records::Update#call' 'ApplicationService.call'
 
 BASE_REF ?= HEAD^
 breaking:
@@ -254,3 +254,14 @@ test-matrix: build
 .PHONY: test-cluster
 test-cluster: build-extended
 	bin/test-cluster "$(IMAGE)-extended"
+
+.PHONY: test-versions test-flaky memory-soak
+test-versions: build-extended
+	@set -e; for pg in postgres:16.16-alpine postgres:17-alpine; do \
+	  for redis in redis:7.4-alpine redis:8-alpine; do \
+	    POSTGRES_TEST_IMAGE=$$pg REDIS_TEST_IMAGE=$$redis bin/check-extended "$(IMAGE)-extended"; \
+	  done; done
+test-flaky:
+	bundle exec bin/flaky
+memory-soak:
+	MEMORY_SECONDS=7200 bundle exec bin/memory-check

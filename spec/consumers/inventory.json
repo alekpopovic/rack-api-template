@@ -1,0 +1,6 @@
+{
+  "name": "inventory",
+  "path": "/api/v1/records",
+  "required": ["external_id", "payload", "lock_version", "created_at", "updated_at", "deleted_at"],
+  "request": {"external_id": "book", "payload": {"stock": 8}}
+}

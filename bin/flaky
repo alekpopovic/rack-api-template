@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "fileutils"
+FileUtils.mkdir_p("tmp/flaky")
+runs = Integer(ENV.fetch("REPEATS", "3"))
+abort "Expected at least two runs" if runs < 2
+results = Hash.new { |hash, id| hash[id] = [] }
+runs.times do |n|
+  path = "tmp/flaky/#{n}.json"
+  seed = Random.rand(65_536)
+  system(RbConfig.ruby, Gem.bin_path("rspec-core", "rspec"), "--seed", seed.to_s, "--format", "json", "--out", path, *ARGV,
+    out: "tmp/flaky/#{n}.log", err: [:child, :out])
+  abort "RSpec failed to start" unless File.file?(path)
+  data = JSON.parse(File.read(path))
+  abort "RSpec boot failure" if data.dig("summary","errors_outside_of_examples_count").to_i.positive? || data.fetch("examples").empty?
+  data.fetch("examples").each { |example| results[example["id"]] << [seed, example.fetch("status")] }
+end
+failures = results.select { |_, rows| rows.any? { |_, status| status == "failed" } }
+failures.each { |id, rows| puts "#{id} #{rows.map(&:last).uniq.size > 1 ? 'flaky' : 'failed'} #{rows.inspect}" }
+exit failures.empty?
