@@ -339,3 +339,8 @@ scopes, batch progress, webhook delivery, recovery drills and deployment.
 ## License
 
 This project is released under the [MIT License](LICENSE).
+
+### Operator dashboard
+Set `ADMIN_SUBJECTS` to a JSON object mapping OIDC subject IDs to `reader` or `admin` to replace Basic auth.
+Use the integrations bundle and a trusted OIDC gateway forwarding signed bearer tokens with tenant_id and amr containing mfa on every request, including SSE. Configure the issuer and a dedicated audience. Writes still require ADMIN_WRITE and CSRF.
+The live graph uses browser Canvas and SSE snapshots every five seconds. Audit exports include at most 100 matching rows. Mount tmp/recovery.log from the backup runner for verified restore history. Last key activity depends on audit retention.

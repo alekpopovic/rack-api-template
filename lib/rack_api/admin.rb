@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs failed schedules webhooks audit flags database queries cache system builds].freeze
+    PAGES = %w[overview clients keys jobs failed schedules webhooks audit flags database queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role], "rotate" => ["id"], "revoke" => ["id"] },
@@ -21,10 +21,7 @@ module RackApi
       def build(settings)
         require "rack/session/cookie"
         Rack::Builder.new do
-          use(Rack::Auth::Basic, "Operations") do |user, password|
-            Rack::Utils.secure_compare(Digest::SHA256.digest(user.to_s), Digest::SHA256.digest(settings.admin_user)) &
-              Rack::Utils.secure_compare(Digest::SHA256.digest(password.to_s), Digest::SHA256.digest(settings.admin_password))
-          end
+          use(Operator, settings)
           use(Rack::Session::Cookie, key: "operations.session", path: "/admin", secret: settings.admin_session,
             same_site: :strict, httponly: true, secure: settings.production?, expire_after: 1800)
           run(Admin.new(settings))
@@ -43,8 +40,9 @@ module RackApi
       return reply(404, error: "Page not found") unless PAGES.include?(page)
 
       csrf = request.session[:csrf] ||= SecureRandom.hex(32)
+      writable = @settings.admin_write && @settings.database_enabled? && env["operator.role"] == "admin"
       if request.post?
-        return reply(403, error: "Read only") unless @settings.admin_write && @settings.database_enabled?
+        return reply(403, error: "Read only") unless writable
         return reply(413, error: "Too large") unless request.content_length.to_i.between?(1, 4096)
 
         input = parameters(request)
@@ -52,15 +50,24 @@ module RackApi
         return reply(422, error: "Invalid action") unless FORMS.fetch(page, {}).key?(input["action"])
 
         result = Database.with_connection { |db| Management::Execute.new(db, @settings).call(input) }
-        env.fetch("rack.logger").info(event: "admin_action", action: input["action"], request_id: env["action_dispatch.request_id"])
+        env.fetch("rack.logger").info(event: "admin_action", operator: env["REMOTE_USER"], action: input["action"], request_id: env["action_dispatch.request_id"])
         return reply(200, data: result)
       end
       return reply(405, error: "Unsupported method") unless request.get?
 
-      rows = data(page, request.GET["tenant"])
+      rows = data(page, request.GET)
+      rows.first[:writes] = writable if page == "overview"
+      if page == "overview" && request.get_header("HTTP_ACCEPT") == "text/event-stream"
+        stream = "retry: 5000\ndata: #{JSON.generate(rows.first.except(:recent))}\n\n"
+        return [200, { "content-type" => "text/event-stream", "cache-control" => "no-store" }, [stream]]
+      end
+      if page == "audit"
+        return export(rows) if request.GET["format"] == "csv"
+        return reply(200, data: rows) if request.GET["format"] == "json"
+      end
       return reply(200, data: rows, csrf: csrf) if request.get_header("HTTP_ACCEPT") == "application/json"
 
-      forms = @settings.admin_write && @settings.database_enabled? ? FORMS.fetch(page, {}) : {}
+      forms = writable ? FORMS.fetch(page, {}) : {}
       forms = {} if ["keys", "clients"].include?(page) && !@settings.managed_keys
       nonce = SecureRandom.hex(16)
       html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
@@ -110,17 +117,39 @@ module RackApi
       end
     end
 
-    def data(page, tenant)
+    def export(rows)
+      fields = rows.first&.keys || []
+      csv = [fields, *rows.map(&:values)].map do |row|
+        row.map do |value|
+          text = value.to_s.gsub('"', '""')
+          text = "'#{text}" if text.match?(/\A[[:space:]]*[=+@-]/)
+          %("#{text}")
+        end.join(",")
+      end.join("\r\n")
+      [200, { "content-type" => "text/csv", "content-disposition" => "attachment", "cache-control" => "no-store" }, [csv]]
+    end
+
+    def data(page, filters)
       case page
       when "overview"
         return [overview]
+      when "backups"
+        file = File.join(ROOT, "tmp/recovery.log")
+        return File.file?(file) ? File.readlines(file).last(50).reverse.map { |date| { verified_restore: date.strip } } : []
       when "builds"
         file = File.join(ROOT, "tmp/builds.json")
         return File.file?(file) ? JSON.parse(File.read(file)) : [{ status: "Run bin/build-history to import recent builds" }]
       when "system"
-        return [{ ruby: RUBY_VERSION, rack: Rack.release, sidekiq: Sidekiq::VERSION, heap_slots: GC.stat(:heap_live_slots) }]
+        return [{ ruby: RUBY_VERSION, rack: Rack.release, sidekiq: Sidekiq::VERSION, heap_slots: GC.stat(:heap_live_slots),
+          cpu_seconds: Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID).round(3),
+          memory: File.file?("/proc/self/status") && File.readlines("/proc/self/status").grep(/^VmRSS/).first,
+          disk: File.executable?("/bin/df") && IO.popen(["/bin/df", "-h", "."], &:readlines).last }]
       when "cache"
-        return [Cache::COUNTS.transform_values(&:value)]
+        stats = Cache.redis("INFO").to_s.lines.to_h { |line| [line.partition(":").first, line.partition(":").last.strip] }
+        hits = stats["keyspace_hits"].to_i
+        total = hits + stats["keyspace_misses"].to_i
+        return [Cache::COUNTS.transform_values(&:value).merge(stats.slice("used_memory_human", "connected_clients"),
+          hit_percent: total.positive? && (100.0 * hits / total).round(2))]
       when "clients"
         ids = @settings.configured_clients
         ids |= Database.with_connection { |db| db[:managed_keys].distinct.select_map(:tenant_id) } if @settings.managed_keys
@@ -128,20 +157,27 @@ module RackApi
       end
       return [{ status: "Database profile disabled" }] unless @settings.database_enabled?
 
-      Database.with_connection { |db| records(db, page, tenant) }
+      Database.with_connection { |db| records(db, page, filters) }
     end
 
-    def records(db, page, tenant)
+    def records(db, page, filters)
       case page
+      when "edges"
+        db[:job_edges].order(:child).limit(100).all
+      when "indexes"
+        db[:pg_stat_user_indexes].select(:relname, :indexrelname, :idx_scan).order(:idx_scan).limit(50).all
       when "queries"
         return [{ status: "Enable pg_stat_statements" }] unless db.table_exists?(:pg_stat_statements)
 
         db[:pg_stat_statements].select(:queryid, :calls, :mean_exec_time, :total_exec_time, :rows)
           .reverse(:total_exec_time).limit(25).all
       when "database"
-        [{ connections: db.pool.size, limit: db.pool.max_size, migration: db[:schema_info].get(:version) }]
+        [{ connections: db.pool.size, limit: db.pool.max_size, lag_bytes: Database.lag(@settings.replica ? Database.reader(@settings.replica, db) : db), migration: db[:schema_info].get(:version) }]
       when "keys"
-        db[:managed_keys].select(:id, :tenant_id, :role, :expires_at, :revoked_at).reverse(:created_at).limit(100).all
+        usage = db[:audit_entries].group(:key_id).select(:key_id, Sequel.function(:max, :created_at).as(:last)).to_hash(:key_id, :last)
+        db[:managed_keys].select(:id, :tenant_id, :role, :expires_at, :revoked_at).reverse(:created_at).limit(100).all.map do |key|
+          key.merge(last_used: usage[key[:id]], expires_soon: key[:expires_at] && key[:expires_at] < Time.now + 604_800)
+        end
       when "schedules"
         db[:batch_schedules].order(:due).limit(100).all
       when "jobs", "failed"
@@ -152,7 +188,12 @@ module RackApi
         db[:outbox_events].select(:id, :destination, :state, :attempts, :available_at).reverse(:created_at).limit(100).all
       when "audit"
         rows = db[:audit_entries]
-        rows = rows.where(tenant_id: tenant) if tenant.is_a?(String) && tenant.present?
+        { "tenant" => :tenant_id, "request_id" => :request_id, "operation" => :operation, "status" => :status }.each do |name, field|
+          value = filters[name]
+          next if value.blank?
+
+          rows = rows.where(field => (name == "status" ? Integer(value, 10) : String(value)))
+        end
         rows.reverse(:created_at).limit(100).all
       when "flags"
         db[:feature_flags].order(:name).limit(100).all

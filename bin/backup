@@ -37,3 +37,5 @@ aws s3api list-objects-v2 --bucket "$BACKUP_BUCKET" --prefix "$prefix/" --output
     aws s3api delete-object --bucket "$BACKUP_BUCKET" --key "$old" >/dev/null
   done
 echo "Backup round trip and restore passed"
+mkdir -p tmp
+date -u +%FT%TZ >>tmp/recovery.log

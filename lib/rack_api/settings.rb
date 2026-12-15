@@ -12,7 +12,7 @@ module RackApi
       :max_threads, :web_concurrency, :sidekiq_concurrency, :sidekiq_timeout,
       :redis_options, :max_request_bytes, :cors_origins
 
-    attr_reader :admin_enabled, :admin_user, :admin_password, :admin_session, :admin_write,
+    attr_reader :operator_roles, :admin_enabled, :admin_user, :admin_password, :admin_session, :admin_write,
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
@@ -197,8 +197,17 @@ module RackApi
         required("OIDC_AUDIENCE")
       end
       if @admin_enabled
-        @admin_user = required("ADMIN_USERNAME")
-        @admin_password = required("ADMIN_PASSWORD", minimum: 24)
+        @operator_roles = JSON.parse(@env.fetch("ADMIN_SUBJECTS", "{}"))
+        unless @operator_roles.is_a?(Hash) && (@operator_roles.values - %w[reader admin]).empty?
+          raise ArgumentError, "Invalid ADMIN_SUBJECTS"
+        end
+        if @operator_roles.empty?
+          @admin_user = required("ADMIN_USERNAME")
+          @admin_password = required("ADMIN_PASSWORD", minimum: 24)
+        else
+          required("OIDC_ISSUER")
+          required("OIDC_AUDIENCE")
+        end
         @admin_session = required("ADMIN_SESSION_SECRET", minimum: 64)
       end
       raise ArgumentError, "OAuth requires managed keys" if @oauth && !@managed_keys
