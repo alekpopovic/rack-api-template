@@ -1,0 +1,20 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "net/http"
+require "json"
+tenant, group, email = ARGV
+abort "Usage: bin/invite TENANT GROUP_UUID EMAIL" unless tenant&.match?(/\A[\w-]+\z/) && group&.match?(/\A[\da-f-]{36}\z/) && email&.include?("@")
+base = URI(ENV.fetch("KEYCLOAK_URL"))
+abort "HTTPS required" unless base.is_a?(URI::HTTPS)
+Net::HTTP.start(base.host, base.port, use_ssl: true, open_timeout: 4, read_timeout: 10) do |http|
+  headers = {"Authorization"=>"Bearer #{ENV.fetch("KEYCLOAK_ADMIN_TOKEN")}", "Content-Type"=>"application/json"}
+  path = "#{base.path}/admin/realms/#{tenant}/users"
+  response = http.post(path, JSON.generate(username:email,email:email,enabled:true,emailVerified:false),headers)
+  abort "Creation failed, HTTP #{response.code}" unless response.code=="201"
+  id = URI(response.fetch("location")).path.split("/").last
+  abort "Invalid user" unless id.match?(/\A[a-f0-9-]{36}\z/)
+  abort "Membership failed" unless http.put("#{path}/#{id}/groups/#{group}", "", headers).code=="204"
+  actions = %w[VERIFY_EMAIL UPDATE_PASSWORD]
+  abort "Invitation failed" unless http.put("#{path}/#{id}/execute-actions-email",JSON.generate(actions),headers).code=="204"
+end

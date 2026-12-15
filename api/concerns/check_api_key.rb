@@ -49,9 +49,9 @@ module CheckApiKey
     unless access.allowed?(scope)
       raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
     end
-    if settings.jwt_enabled && !token
+    if settings.jwt_enabled && (!token || settings.claim_rules.key?(scope))
       claims = RackApi::Integrations::Identity.configured.authorize!(request.authorization, :allowed?,
-        { tenant_id: client, scope: scope }, policy: ScopePolicy)
+        { tenant_id: client, scope: scope, rule: settings.claim_rules[scope] }, policy: ScopePolicy)
       request.set_header("rack_api.scopes", claims["scope"].to_s.split)
       request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end

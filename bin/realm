@@ -1,0 +1,17 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "fileutils"
+require_relative "../modules/auth/realm"
+tenant, origin = ARGV
+abort "Usage: bin/realm TENANT https://client.example" unless tenant && origin
+providers = {}
+%w[google github microsoft].each do |id|
+  next unless ENV["#{id.upcase}_CLIENT_ID"]
+  providers[id] = { clientId: ENV.fetch("#{id.upcase}_CLIENT_ID"), clientSecret: ENV.fetch("#{id.upcase}_CLIENT_SECRET") }
+end
+scopes = ENV.fetch("REALM_SCOPES","records:read").split(",")
+config = Realm.build(tenant, origin, scopes, providers)
+FileUtils.mkdir_p("tmp")
+File.open("tmp/#{tenant}-realm.json", "wx", 0o600) { |file| file.write(JSON.pretty_generate(config)) }

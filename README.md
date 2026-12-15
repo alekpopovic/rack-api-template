@@ -389,3 +389,5 @@ Admin overview compares 15-minute, hourly and daily audit windows. Drag widgets 
 
 ### Optional Traefik gateway
 Run docker compose -f compose.yaml -f compose.gateway.yaml up -d gateway on the development stack. Use port 8088. Traefik watches ops/gateway, transforms /v1/ to /api/v1/, adds version headers and applies CORS and an IP rate limit. Align CORS_ORIGINS with the gateway. Keep client, endpoint and plan budgets in Rack. In an isolated synthetic environment only, mount ops/mirror.test.yaml alongside routes.yaml and provide a shadow service. Only GET /health/live is mirrored. Send synthetic traffic without credentials or query parameters.
+
+See [Keycloak setup](modules/auth/README.md) for REALM_SCOPES, KEYCLOAK_URL, KEYCLOAK_ADMIN_TOKEN and GOOGLE, GITHUB or MICROSOFT client IDs and secrets. OIDC_RULES maps scopes to required role, team and verified email claims.
