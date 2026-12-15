@@ -11,6 +11,7 @@ class MaintainOperationsJob < ApplicationJob
     db = RackApi::Database.pool
     RackApi::Archive.prune(db, settings.archive_months)
     now = Time.now
+    db[:operator_activity].where(Sequel[:seen] < now - settings.admin_idle).delete
     receipts = db[:request_receipts].where { expires_at < now }
     receipts.where(digest: receipts.select(:digest).limit(1000)).delete
     if settings.audit_days.positive?

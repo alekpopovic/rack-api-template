@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs failed history schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
@@ -47,6 +47,13 @@ module RackApi
         env.fetch("rack.logger").info(event: "admin_login", operator: actor, role: env["operator.role"])
       end
       csrf = request.session[:csrf] ||= SecureRandom.hex(32)
+      if @settings.database_enabled? && request.get_header("HTTP_ACCEPT") != "text/event-stream"
+        Database.with_connection do |db|
+          seen = Time.now
+          db[:operator_activity].insert_conflict(target: :fingerprint, update: { seen: seen })
+            .insert(fingerprint: Digest::SHA256.hexdigest(csrf), actor: actor, role: env["operator.role"], seen: seen)
+        end
+      end
       writable = @settings.admin_write && @settings.database_enabled? && env["operator.role"] == "admin"
       if request.post?
         return reply(403, error: "Read only") unless writable
@@ -108,14 +115,17 @@ module RackApi
       [code, { "content-type" => "application/json", "cache-control" => "no-store" }, [JSON.generate(payload)]]
     end
 
-    def overview
+    def overview(period)
       info = { application: @settings.app_name, environment: @settings.environment, writes: @settings.admin_write }
       return info.merge(database: "Disabled") unless @settings.database_enabled?
 
       Database.with_connection do |db|
-        cutoff = Time.now - 3600
+        minutes = { "15" => 15, "1440" => 1440 }.fetch(period, 60)
+        cutoff = Time.now - minutes * 60
+        earlier = cutoff - minutes * 60
+        previous = db[:audit_entries].where { (created_at >= earlier) & (created_at < cutoff) }.count
         requests = db[:audit_entries].where { created_at >= cutoff }
-        info.merge(database: "Connected", requests: requests.count, errors: requests.where { status >= 500 }.count,
+        info.merge(database: "Connected", previous: previous, minutes: minutes, requests: requests.count, errors: requests.where { status >= 500 }.count,
           active_jobs: db[:batch_jobs].where(state: BatchRepository::ACTIVE).count,
           deliveries: db[:outbox_events].where(state: "pending").count,
           failed: db[:outbox_events].where(state: "failed").count,
@@ -139,7 +149,7 @@ module RackApi
     def data(page, filters)
       case page
       when "overview"
-        return [overview]
+        return [overview(filters["minutes"])]
       when "backups"
         file = File.join(ROOT, "tmp/recovery.log")
         return File.file?(file) ? File.readlines(file).last(50).reverse.map { |date| { verified_restore: date.strip } } : []
@@ -172,6 +182,17 @@ module RackApi
 
     def records(db, page, filters)
       case page
+      when "sessions"
+        db[:operator_activity].where(Sequel[:seen] > Time.now - @settings.admin_idle).reverse(:seen).select(:actor, :role, :seen).limit(100).all
+      when "search"
+        term = filters["q"]
+        return [] unless term.is_a?(String) && term.match?(/\A[\w-]{1,128}\z/)
+
+        { batch_jobs: :id, managed_keys: :id, audit_entries: :request_id, records: :external_id }.flat_map do |table, key|
+          db[table].where(Sequel.|({ key => term }, tenant_id: term)).select(:tenant_id, key).limit(20).all.map do |row|
+            { resource: table, tenant: row[:tenant_id], reference: row[key] }
+          end
+        end
       when "history"
         db[:job_transitions].reverse(:id).limit(100).all
       when "edges"

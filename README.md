@@ -384,3 +384,5 @@ The operations job samples relation sizes with 90 days of retention. Admin Table
 
 ### Batch operations
 TENANT_PRIORITIES adds per-client weights to job priority. Pollers prefer work untouched for five minutes and resume from the last committed chunk. Use the KEDA worker scaler in ops/chart with Prometheus for dynamic replicas. Admin Edges builds a dependent job from selected nodes. Schedules previews five occurrences. Jobs accepts atomic group operations and estimates remaining time from elapsed time and completed items.
+
+Admin overview compares 15-minute, hourly and daily audit windows. Drag widgets or hide focused cards with Delete. Press / to search by tenant or exact identifier. Sessions shows recent authenticated operator activity within the idle window.
