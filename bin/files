@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+action, tenant, id, path, *options = ARGV
+abort "Usage: bin/files upload|resume CLIENT ID PATH [--images] or versions|cleanup CLIENT [--apply]" unless tenant
+files = RackApi::Files.new(tenant)
+case action
+when "upload", "resume"
+  puts files.upload(path, id, images: options.include?("--images"), resume: action=="resume")
+when "versions" then puts JSON.generate(files.versions)
+when "cleanup" then puts files.abandoned(commit: id=="--apply")
+else abort "Unknown file action"
+end

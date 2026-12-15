@@ -16,10 +16,11 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :storage, :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @storage = boolean("STORAGE_ENABLED", false)
       @claim_rules = JSON.parse(@env.fetch("OIDC_RULES", "{}"))
       unless @claim_rules.is_a?(Hash) && @claim_rules.values.all? { |rule| rule.is_a?(Hash) && (rule.keys - %w[role team verified]).empty? }
         raise ArgumentError, "Invalid OIDC_RULES"

@@ -46,6 +46,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% if page=="edges" %><p>Select parents for a new dependent job. Click a node to add its ID.</p>
 <section id="graph"><% rows.each do |edge| %><p><button type="button"><%= escape.call(edge[:parent]) %></button> → <%= escape.call(edge[:expected]) %> → <button type="button"><%= escape.call(edge[:child]) %></button></p><% end %></section><% end %>
 <% if page=="jobs" %><p>For group actions enter up to 20 comma-separated job IDs.</p><% end %>
+<% if page=="files" %><form><label>Tenant<input name="tenant" required></label><button>Versions</button></form><% end %>
 <% if page=="attempts" %><form><label>Event ID<input name="event_id"></label><button>Search</button></form><% end %>
 <% if page=="audit" %><form><label>Client<input name="tenant"></label><label>Request ID<input name="request_id"></label><label>Operation<input name="operation"></label><label>Status<input type="number" name="status"></label><button>Search</button><button name="format" value="csv">CSV</button><button name="format" value="json">JSON</button></form><% end %>
 <section><% if rows.empty? %><p>No entries yet.</p><% else %>

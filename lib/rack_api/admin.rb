@@ -4,8 +4,9 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts files audit flags database tables locks queries indexes backups edges cache system builds].freeze
     FORMS = {
+      "files" => { "restore_file" => %w[tenant id version] },
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
       "edges" => { "chain" => %w[tenant id ids condition] },
@@ -83,6 +84,7 @@ module RackApi
 
       forms = writable ? FORMS.fetch(page, {}) : {}
       forms = {} if ["keys", "clients"].include?(page) && !@settings.managed_keys
+      forms = {} if page == "files" && !@settings.storage
       nonce = SecureRandom.hex(16)
       html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
@@ -153,6 +155,10 @@ module RackApi
       when "backups"
         file = File.join(ROOT, "tmp/recovery.log")
         return File.file?(file) ? File.readlines(file).last(50).reverse.map { |date| { verified_restore: date.strip } } : []
+      when "files"
+        return [{ status: "Select a tenant with storage enabled" }] unless @settings.storage && filters["tenant"].present?
+
+        return Files.new(filters.fetch("tenant")).versions
       when "builds"
         file = File.join(ROOT, "tmp/builds.json")
         return File.file?(file) ? JSON.parse(File.read(file)) : [{ status: "Run bin/build-history to import recent builds" }]
