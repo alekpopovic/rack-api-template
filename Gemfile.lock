@@ -122,8 +122,8 @@ GEM
       crass (~> 1.0.2)
       nokogiri (>= 1.19.5)
     minitest (5.27.0)
-    nio4r (2.7.4)
-    nokogiri (1.19.7-aarch64-linux-gnu)
+    nio4r (2.7.5)
+    nokogiri (1.19.4-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
       racc (~> 1.4)
@@ -150,7 +150,7 @@ GEM
     psych (5.2.6)
       date
       stringio
-    puma (6.4.3)
+    puma (8.0.2)
       nio4r (~> 2.0)
     racc (1.7.3)
     rack (3.0.10)
@@ -258,7 +258,7 @@ DEPENDENCIES
   factory_bot
   faker
   foreman
-  puma (~> 7.2, >= 7.2.1)
+  puma (~> 8.0)
   rack-cors
   rack-session
   rack-test
