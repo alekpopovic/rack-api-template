@@ -4,11 +4,13 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs webhooks audit flags database queries cache system builds].freeze
+    PAGES = %w[overview clients keys jobs failed schedules webhooks audit flags database queries cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role], "rotate" => ["id"], "revoke" => ["id"] },
-      "jobs" => { "cancel" => %w[tenant id], "retry" => %w[tenant id] },
+      "failed" => { "retry" => %w[tenant id] },
+      "schedules" => { "schedule" => %w[tenant id cron], "unschedule" => %w[tenant id], "limits" => %w[tenant slots per_minute] },
+      "jobs" => { "pause" => %w[tenant id], "resume" => %w[tenant id], "cancel" => %w[tenant id], "retry" => %w[tenant id] },
       "webhooks" => { "replay" => ["id"] },
       "flags" => { "flag" => %w[id enabled] },
       "cache" => { "invalidate" => %w[tenant id] },
@@ -140,8 +142,12 @@ module RackApi
         [{ connections: db.pool.size, limit: db.pool.max_size, migration: db[:schema_info].get(:version) }]
       when "keys"
         db[:managed_keys].select(:id, :tenant_id, :role, :expires_at, :revoked_at).reverse(:created_at).limit(100).all
-      when "jobs"
-        db[:batch_jobs].select(:id, :tenant_id, :state, :processed, :matched, :updated_at).reverse(:updated_at).limit(100).all
+      when "schedules"
+        db[:batch_schedules].order(:due).limit(100).all
+      when "jobs", "failed"
+        jobs = db[:batch_jobs]
+        jobs = jobs.where(state: "failed") if page == "failed"
+        jobs.select(:id, :tenant_id, :state, :paused, :depends_on, :processed, :matched, :updated_at).reverse(:updated_at).limit(100).all
       when "webhooks"
         db[:outbox_events].select(:id, :destination, :state, :attempts, :available_at).reverse(:created_at).limit(100).all
       when "audit"

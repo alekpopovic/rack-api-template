@@ -54,6 +54,28 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "joins dependencies, pauses and enforces live limits and cron" do
+      jobs = BatchRepository.new(db, tenant: "shop")
+      parents = %w[left right].map { |item| jobs.enqueue([item])[:id] }
+      child = jobs.enqueue(["join"], parents: parents)[:id]
+      jobs.transition(child, :pause)
+      parents.each { |id| jobs.step(id) }
+      expect(jobs.step(child)).to(be(false))
+      jobs.transition(child, :resume)
+      jobs.step(child)
+      expect(jobs.show(child, schedule: true)).to(include(state: "completed", eta_seconds: 0))
+      allow(settings).to(receive(:admin_write).and_return(true))
+      admin = Management::Execute.new(db, settings)
+      admin.call(action: "schedule", tenant: "shop", id: "scheduled", cron: "*/5 * * * *")
+      db[:batch_schedules].update(due: Time.now - 10)
+      allow(RackApi).to(receive(:settings).and_return(settings))
+      allow(settings).to(receive(:jobs_enabled).and_return(true))
+      ProcessBatchJob.new.perform
+      expect(db[:batch_jobs].count).to(eq(4))
+      admin.call(action: "limits", tenant: "shop", slots: "2", per_minute: "1")
+      expect { jobs.enqueue(["extra"]) }.to(raise_error(RackApi::Errors::RequestError, "Batch limit reached"))
+    end
+
     it "defers dependent and scheduled jobs and streams completed progress" do
       allow(settings).to(receive(:jobs_enabled).and_return(true))
       allow(RackApi).to(receive(:settings).and_return(settings))

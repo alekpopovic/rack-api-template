@@ -28,3 +28,13 @@ backup with PGDATA set. On an isolated restore host, specify BASE_BACKUP and
 RECOVERY_TIME in UTC and run bin/pitr restore with a new absolute path.
 Inspect the restored configuration before starting on a private socket.
 Verify the paused recovery target before promotion.
+
+## Workflows
+
+Migration 007 adds a tenant-scoped DAG. Supply parents as an array of existing
+job IDs and on_parent as completed, failed or always. Each independent parent
+can run in parallel. Jobs wait until all parents finish. Use /admin/jobs to pause
+or resume, /admin/failed to inspect and retry failed batches, /admin/schedules
+to set the live tenant concurrency and per-minute limit or edit recurring
+single-record batches. The SSE stream includes progress, dependencies and ETA.
+Sidekiq application exceptions remain accessible through the Dead tab.

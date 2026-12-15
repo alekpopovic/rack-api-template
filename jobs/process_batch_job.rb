@@ -7,13 +7,34 @@ class ProcessBatchJob < ApplicationJob
     return unless RackApi.settings.jobs_enabled
 
     db = RackApi::Database.pool
+    schedule(db)
     parents = db[:batch_jobs].where(state: BatchRepository::ACTIVE).select(:id)
-    ready = db[:batch_jobs].where(state: BatchRepository::ACTIVE)
+    blocked = db[:job_edges].where(parent: parents).select(:child)
+    ready = db[:batch_jobs].where(state: BatchRepository::ACTIVE, paused: false).exclude(id: blocked)
       .where(Sequel.|({ run_at: nil }, Sequel[:run_at] <= Time.now))
       .where(Sequel.|({ depends_on: nil }, Sequel.~(depends_on: parents)))
     ready.order(Sequel.desc(:priority), :updated_at).limit(20).select(:id, :tenant_id).each do |row|
       repository = BatchRepository.new(db, tenant: row[:tenant_id])
       10.times { break unless repository.step(row[:id]) }
+    end
+  end
+
+  private
+
+  def schedule(db)
+    require "fugit"
+    db[:batch_schedules].where { due <= Time.now }.limit(25).all.each do |entry|
+      db.transaction do
+        scope = db[:batch_schedules].where(entry)
+        next unless scope.for_update.skip_locked.first
+
+        scope.update(due: Fugit::Cron.parse(entry[:cron]).next_time.to_t)
+        db.transaction(savepoint: true) do
+          BatchRepository.new(db, tenant: entry[:tenant_id]).enqueue([entry[:item]])
+        end
+      rescue RackApi::Errors::RequestError => error
+        raise unless error.status == 429
+      end
     end
   end
 end

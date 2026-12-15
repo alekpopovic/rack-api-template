@@ -21,7 +21,7 @@ class MaintainOperationsJob < ApplicationJob
     return unless settings.jobs_enabled
 
     cutoff = now - 600
-    stale = db[:batch_jobs].where(state: "running").where { updated_at < cutoff }
+    stale = db[:batch_jobs].where(state: "running", paused: false).where { updated_at < cutoff }
     if stale.any?
       RackApi.logger.warn(event: "batch_stalled", count: stale.count)
       ProcessBatchJob.perform_async

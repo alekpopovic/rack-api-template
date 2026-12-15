@@ -3,10 +3,18 @@
 class SubmitBatchContract < Dry::Validation::Contract
   json do
     config.validate_keys = true
+    optional(:parents).value(:array, min_size?: 1, max_size?: 20).each(:string)
+    optional(:on_parent).filled(:string, included_in?: %w[completed failed always])
     optional(:priority).value(:integer, gteq?: 0, lteq?: 9)
     optional(:run_at).filled(:string, max_size?: 40)
     optional(:depends_on).filled(:string, format?: /\A[a-f0-9-]{36}\z/)
     required(:external_ids).value(:array, min_size?: 1, max_size?: 5000)
+  end
+
+  rule(:parents) do
+    next unless key?
+
+    key.failure("invalid dependencies") unless value.all? { |id| id.match?(/\A[a-f0-9-]{36}\z/) } && !values[:depends_on]
   end
 
   rule(:run_at) do

@@ -5,7 +5,10 @@ module Management
     class Contract < Dry::Validation::Contract
       json do
         config.validate_keys = true
-        required(:action).filled(:string, included_in?: %w[suspend issue rotate revoke cancel retry replay flag invalidate])
+        required(:action).filled(:string, included_in?: %w[limits schedule unschedule pause resume suspend issue rotate revoke cancel retry replay flag invalidate])
+        optional(:cron).filled(:string, max_size?: 100)
+        optional(:slots).filled(:string, format?: /\A[1-9]\d?\z/)
+        optional(:per_minute).filled(:string, format?: /\A[1-9]\d{0,4}\z/)
         optional(:id).filled(:string, format?: /\A[\w-]{1,128}\z/)
         optional(:tenant).filled(:string, format?: /\A[\w-]{1,64}\z/)
         optional(:role).filled(:string, included_in?: RackApi::Access::ROLES.keys)
@@ -40,7 +43,22 @@ module Management
         enabled = values.fetch(:enabled) == "true"
         @db[:feature_flags].insert_conflict(target: :name, update: { enabled: enabled }).insert(name: values.fetch(:id), enabled: enabled)
         { enabled: enabled }
-      when "cancel", "retry"
+      when "limits"
+        options = { slots: values.fetch(:slots).to_i, per_minute: values.fetch(:per_minute).to_i }
+        @db[:batch_limits].insert_conflict(target: :tenant_id, update: options).insert(options.merge(tenant_id: values.fetch(:tenant)))
+        options
+      when "schedule", "unschedule"
+        require "fugit"
+        target = { tenant_id: values.fetch(:tenant), item: values.fetch(:id) }
+        return { removed: @db[:batch_schedules].where(target).delete } if action == "unschedule"
+
+        cron = Fugit::Cron.parse(values.fetch(:cron))
+        raise ArgumentError unless cron
+
+        options = { cron: values[:cron], due: cron.next_time.to_t }
+        @db[:batch_schedules].insert_conflict(target: target.keys, update: options).insert(options.merge(target))
+        options
+      when "cancel", "retry", "pause", "resume"
         BatchRepository.new(@db, tenant: values.fetch(:tenant)).transition(values.fetch(:id), action.to_sym)
       when "replay"
         raise ArgumentError unless Outbox.new(@db).replay(values.fetch(:id))

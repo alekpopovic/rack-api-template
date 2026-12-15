@@ -11,7 +11,7 @@ class CleanupJob < ApplicationJob
     db = RackApi::Database.pool
     RackApi::Archive.move(db, :outbox_events, db[:outbox_events].where(state: "delivered").where { finished_at < cutoff })
     parents = db[:batch_jobs].exclude(depends_on: nil).select(:depends_on)
-    purge(db[:batch_jobs].where(state: ["completed", "cancelled"]).exclude(id: parents).where { updated_at < cutoff })
+    purge(db[:batch_jobs].where(state: ["completed", "cancelled"]).exclude(id: parents).exclude(id: db[:job_edges].select(:parent)).where { updated_at < cutoff })
     RackApi::ResourceTables::ALL.each do |table|
       purge(db[table].where { deleted_at < cutoff })
     end

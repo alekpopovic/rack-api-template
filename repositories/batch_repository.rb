@@ -10,16 +10,26 @@ class BatchRepository
     @jobs = db[:batch_jobs].where(tenant_id: tenant)
   end
 
-  def enqueue(items, run_at: nil, depends_on: nil, priority: 0)
+  def enqueue(items, run_at: nil, depends_on: nil, priority: 0, parents: [], on_parent: "completed")
     time = Time.iso8601(run_at) if run_at
     identity = time || depends_on || priority.positive? ? [items, time&.utc&.iso8601(6), depends_on, priority] : items
+    parents = parents.uniq.sort
+    identity = [identity, parents, on_parent] unless parents.empty?
     fingerprint = Digest::SHA256.hexdigest(JSON.generate(identity))
     id = SecureRandom.uuid
     @db.transaction do
       conflict if depends_on && !@jobs.where(id: depends_on).for_update.first
+      limit = @db[:batch_limits].where(tenant_id: @tenant).for_update.first
+      unless parents.empty?
+        conflict unless @jobs.where(id: parents).order(:id).for_update.all.size == parents.size
+      end
       inserted = @db[:batch_jobs].insert_conflict.returning.insert(id: id, tenant_id: @tenant,
         run_at: time, priority: priority, depends_on: depends_on, fingerprint: fingerprint, items: Sequel.pg_jsonb(items)).first
       if inserted
+        if limit && @jobs.where { created_at > Time.now - 60 }.count > limit[:per_minute]
+          raise RackApi::Errors::RequestError.new("Batch limit reached", status: 429, code: "RATE_LIMITED")
+        end
+        parents.each { |parent| @db[:job_edges].insert(child: id, parent: parent, expected: on_parent) }
         record(id, "queued")
       else
         id = @jobs.where(fingerprint: fingerprint, state: ACTIVE).get(:id)
@@ -35,15 +45,25 @@ class BatchRepository
 
     history = @db[:job_transitions].where(job_id: id).order(:id).select(:state, :created_at).all
     fields = schedule ? [:priority, :run_at, :depends_on] : []
-    row.slice(:id, *fields, :state, :processed, :matched, :attempts, :created_at, :updated_at)
+    result = row.slice(:id, *fields, :state, :processed, :matched, :attempts, :created_at, :updated_at)
       .merge(total: row[:items].size, progress: row[:processed] * 100 / row[:items].size, history: history)
+    if schedule
+      result[:paused] = row[:paused]
+      result[:parents] = @db[:job_edges].where(child: id).select_map(:parent)
+      elapsed = Time.now - row[:created_at]
+      result[:eta_seconds] = (elapsed * (result[:total] - row[:processed]) / row[:processed]).ceil if row[:processed].positive?
+    end
+    result
   end
 
   def transition(id, action)
     @db.transaction do
       row = @jobs.where(id: id).for_update.first
       show(id) unless row
-      if action == :cancel
+      if [:pause, :resume].include?(action)
+        conflict unless ACTIVE.include?(row[:state]) && row[:paused] == (action == :resume)
+        @jobs.where(id: id).update(paused: action == :pause, updated_at: Time.now)
+      elsif action == :cancel
         conflict unless ACTIVE.include?(row[:state])
         move(id, "cancelled")
       else
@@ -61,7 +81,7 @@ class BatchRepository
   def step(id)
     @db.transaction do
       row = @jobs.where(id: id, state: ACTIVE).for_update.skip_locked.first
-      next false unless row
+      next false unless row && !row[:paused]
 
       next false if row[:run_at] && row[:run_at] > Time.now
       if row[:depends_on]
@@ -71,6 +91,15 @@ class BatchRepository
           next false
         end
         next false unless parent == "completed"
+      end
+      edges = @db[:job_edges].where(child: id).all
+      unless edges.empty?
+        states = @jobs.where(id: edges.map { |edge| edge[:parent] }).to_hash(:id, :state)
+        next false if states.values.any? { |status| ACTIVE.include?(status) }
+        unless edges.all? { |edge| edge[:expected] == "always" || states[edge[:parent]] == edge[:expected] }
+          move(id, "failed")
+          next false
+        end
       end
       next false unless slot?
 
@@ -96,7 +125,8 @@ class BatchRepository
   private
 
   def slot?
-    RackApi.settings.batch_limit.times.any? do |slot|
+    limit = @db[:batch_limits].where(tenant_id: @tenant).get(:slots) || RackApi.settings.batch_limit
+    limit.times.any? do |slot|
       @db.get(Sequel.function(:pg_try_advisory_xact_lock, Sequel.function(:hashtext, "batch:#{@tenant}"), slot))
     end
   end
