@@ -98,7 +98,7 @@ test-performance: benchmark
 mutation:
 	@test -n "$$MUTANT_USAGE" || (echo "Set MUTANT_USAGE for your project"; exit 1)
 	BUNDLE_WITH=mutation bundle install
-	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call'
+	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call' 'Records::Update#call'
 
 BASE_REF ?= HEAD^
 breaking:
@@ -233,3 +233,17 @@ test-failover:
 	bin/test-failover
 
 release-check: verify package site
+
+.PHONY: test-browser test-spike test-stress test-matrix
+test-browser:
+	npm install --no-audit --no-fund --ignore-scripts --prefix tmp/browser playwright-core@1.66.0
+	NODE_PATH="$$PWD/tmp/browser/node_modules" node spec/browser/admin.cjs
+
+test-spike test-stress: build
+	PROFILE=$(@:test-%=%) bin/load-image "$(IMAGE)"
+
+test-matrix: build
+	@set -e; for workers in 1 2; do for jit in 0 1; do for gc in 1.5 1.8; do \
+	  echo "workers=$$workers yjit=$$jit gc=$$gc"; \
+	  WORKERS=$$workers YJIT=$$jit GC_FACTOR=$$gc bin/load-image "$(IMAGE)"; \
+	done; done; done

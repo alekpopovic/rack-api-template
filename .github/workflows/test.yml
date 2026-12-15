@@ -68,7 +68,11 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if git cat-file -e "$BASE_REF:bin/benchmark" 2>/dev/null; then
-            make regression
+            echo '### Performance compared with base' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            set -o pipefail
+            make --silent regression | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Check retained Ruby objects after repeated requests
         run: bundle exec bin/memory-check

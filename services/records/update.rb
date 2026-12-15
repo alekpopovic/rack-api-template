@@ -8,7 +8,8 @@ module Records
       validate(input, partial: partial)
       @repository.change(id, version, "updated") do |row|
         payload = input.fetch("payload")
-        payload = row[:payload].merge(payload) if partial && row[:payload].respond_to?(:merge)
+        previous = row.fetch(:payload)
+        payload = previous.merge(payload) if partial && previous.respond_to?(:merge)
         { payload: Sequel.pg_jsonb(payload) }
       end
     end

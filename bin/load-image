@@ -10,11 +10,11 @@ cleanup_load_test() {
 }
 trap cleanup_load_test EXIT
 docker run -d --rm --name "$name" --network "$name" --network-alias api -e CLIENT_API_KEY \
-  -e WEB_CONCURRENCY=2 -e LOG_LEVEL=WARN "${1:-rack-api:local}"
+  -e WEB_CONCURRENCY="${WORKERS:-2}" -e RUBY_YJIT_ENABLE="${YJIT:-0}" -e RUBY_GC_HEAP_GROWTH_FACTOR="${GC_FACTOR:-1.8}" -e LOG_LEVEL=WARN "${1:-rack-api:local}"
 for attempt in {1..30}; do
   if docker exec "$name" ruby -rnet/http -e 'exit(Net::HTTP.get_response(URI("http://127.0.0.1:3000/health/live")).code == "200")' 2>/dev/null; then
     break
   fi
   sleep 1
 done
-docker run --rm --network "$name" -e CLIENT_API_KEY -v "$PWD/bench:/scripts:ro" grafana/k6:1.0.0 run --quiet /scripts/load.js
+docker run --rm --network "$name" -e CLIENT_API_KEY -e PROFILE -e SOAK_DURATION -v "$PWD/bench:/scripts:ro" grafana/k6:1.0.0 run --quiet /scripts/load.js

@@ -360,3 +360,6 @@ Use CACHE_CLUSTER_NODES for a clustered cache with the integrations bundle. Side
 ### Generator profiles
 Try `bundle exec bin/generate resource products title:string --search --cache --audit --webhooks --admin`. Search adds a GIN index. The switches generate an opt-in configuration example under config/profiles. Review global settings and supply credentials separately. Generate an adapter with `bin/generate integration stripe`, slack or s3. Use STRIPE_API_KEY, SLACK_WEBHOOK_URL or the existing S3 configuration in your secret store.
 Use `bin/generate sdk`, `docs` and `diagram` for clients, site and database diagrams. Make targets include doctor-full, dashboard, seed-demo, reset-dev, test-contract, test-chaos, test-load, test-soak, test-failover and release-check.
+
+### Performance checks
+Run make test-browser against the local platform using Chrome (CHROME_BIN overrides its path). Use make test-spike, test-stress, test-soak (SOAK_DURATION defaults to 2h) and test-matrix for isolated k6 workloads. Increase MEMORY_ROUNDS for longer retained-object checks. CI reports p95 and allocations against the base commit.

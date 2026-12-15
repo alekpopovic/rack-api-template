@@ -31,3 +31,27 @@ RSpec.describe(Records::Delete) do
     expect(described_class.new(repository).call(id: "row", version: 5)).to(eq(:deleted))
   end
 end
+
+RSpec.describe(Records::Update) do
+  it "validates the supplied document and merges only partial object updates" do
+    stub_const("Sequel", Module.new) unless defined?(Sequel)
+    allow(Sequel).to(receive(:pg_jsonb) { |value| [:json, value] })
+    input = { "payload" => { "new" => true } }
+    previous = { "old" => 1, "new" => false }
+    repository = instance_double(RecordRepository)
+    service = described_class.new(repository)
+    expect { service.call({}, id: "row", version: 2) }.to(raise_error(RackApi::Errors::ValidationError))
+    expect(repository).to(receive(:change).with("row", 2, "updated").and_yield({}))
+    expect { service.call(input, id: "row", version: 2, partial: true) }.to(raise_error(KeyError))
+    [[false, previous], [true, previous], [true, 1]].each do |partial, old|
+      expect(service).to(receive(:validate).with(input, partial: partial).and_call_original)
+      expect(repository).to(receive(:change).with("row", 2, "updated") do |&block|
+        expected = partial && old == previous ? previous.merge(input["payload"]) : input["payload"]
+        expect(block.call(payload: old)).to(eq(payload: [:json, expected]))
+        :updated
+      end)
+      options = partial ? { partial: true } : {}
+      expect(service.call(input, id: "row", version: 2, **options)).to(eq(:updated))
+    end
+  end
+end

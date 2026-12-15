@@ -5,7 +5,9 @@ ENV["RACK_ENV"] = "test"
 require_relative "../config/boot"
 settings = RackApi::Settings.new("RACK_ENV" => "test", "CLIENT_API_KEY" => SecureRandom.hex(32))
 client = Rack::MockRequest.new(RackApi::Application.build(settings: settings, logger: Logger.new(File::NULL)))
-samples = 6.times.map do
+rounds = Integer(ENV.fetch("MEMORY_ROUNDS", "6"))
+abort "Expected at least six rounds" if rounds < 6
+samples = rounds.times.map do
   250.times do
     abort "Request failed" unless client.get("/api/v1/examples", "HTTP_API_KEY" => settings.api_key).status == 200
   end
