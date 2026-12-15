@@ -8,9 +8,11 @@ module RackApi
       @settings = settings
     end
 
-    def issue(tenant, role)
+    def issue(tenant, role, scopes: "*")
+      raise ArgumentError unless scopes.match?(/\A(?:\*|[a-z_]+:[a-z_]+(?:,[a-z_]+:[a-z_]+){0,49})\z/)
+
       secret = SecureRandom.hex(32)
-      row = { id: SecureRandom.uuid, tenant_id: tenant, role: role, expires_at: Time.now + @settings.key_days * 86_400 }
+      row = { id: SecureRandom.uuid, tenant_id: tenant, role: role, scopes: scopes, expires_at: Time.now + @settings.key_days * 86_400 }
       @keys.insert(row.merge(digest: Digest::SHA256.hexdigest(secret)))
       row.merge(secret: secret)
     end
@@ -21,7 +23,7 @@ module RackApi
         raise ArgumentError unless row
 
         @keys.where(id: id).update(revoked_at: Time.now)
-        rotate ? issue(row[:tenant_id], row[:role]) : { revoked: id }
+        rotate ? issue(row[:tenant_id], row[:role], scopes: row[:scopes]) : { revoked: id }
       end
     end
 
@@ -30,7 +32,7 @@ module RackApi
       scope = scope.where(digest: Digest::SHA256.hexdigest(secret)) if secret
       scope = scope.where(id: id) if id
       row = scope.first if secret || id
-      Access.new(row[:tenant_id], { "id" => row[:id], "role" => row[:role] }) if row
+      Access.new(row[:tenant_id], { "id" => row[:id], "role" => row[:role], "scopes" => row[:scopes].split(",") }) if row
     end
   end
 end

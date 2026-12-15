@@ -11,6 +11,7 @@ class RecordRepository
     @tenant = tenant
     @publish = publish
     @settings = settings
+    @cipher = settings.field_cipher if self.class::TABLE == :records
     @table = db[self.class::TABLE]
     @rows = @table.where(tenant_id: tenant, deleted_at: nil)
   end
@@ -34,7 +35,7 @@ class RecordRepository
     end
     descending = sort == "desc"
     rows = rows.where(descending ? Sequel[:id] < cursor : Sequel[:id] > cursor) if cursor
-    rows.order(descending ? Sequel.desc(:id) : :id).limit(limit + 1).all
+    rows.order(descending ? Sequel.desc(:id) : :id).limit(limit + 1).all.map { |row| decode(row) }
   end
 
   def related(rows, field)
@@ -42,12 +43,13 @@ class RecordRepository
     raise RackApi::Errors::ValidationError, { include: ["unknown relationship"] } unless target
 
     ids = rows.map { |row| row[:payload][field] }
-    @db[target].where(tenant_id: @tenant, deleted_at: nil, external_id: ids).to_hash(:external_id)
+    related = @db[target].where(tenant_id: @tenant, deleted_at: nil, external_id: ids).to_hash(:external_id)
+    target == :records ? related.transform_values { |row| @settings.field_cipher.decode(row, @tenant) } : related
   end
 
   def find(id)
     scope = @rows.where(external_id: id)
-    return scope.first if @settings.cache_ttl.zero?
+    return decode(scope.first) if @settings.cache_ttl.zero?
 
     # A lightweight version query makes invalidation transactional, even across processes.
     version = scope.get([:id, :lock_version])
@@ -55,12 +57,12 @@ class RecordRepository
 
     cache = RackApi::Cache.new(@tenant, [self.class::TABLE, id], version: version)
     row = cache.fetch(ttl: @settings.cache_ttl) { scope.first }
-    row&.transform_keys(&:to_sym)
+    decode(row&.transform_keys(&:to_sym))
   end
 
   def create(id, payload, upsert: false)
     transaction do
-      values = { payload: Sequel.pg_jsonb_wrap(payload) }
+      values = { payload: Sequel.pg_jsonb_wrap(encode(id, payload)) }
       changes = upsert ? values.merge(next_version, deleted_at: nil) : nil
       row = @table.insert_conflict(target: [:tenant_id, :external_id], update: changes).returning
         .insert(values.merge(tenant_id: @tenant, external_id: id)).first
@@ -70,6 +72,7 @@ class RecordRepository
   end
 
   def bulk(items, update:)
+    items = items.map { |item| item.merge("payload" => encode(item["external_id"], item["payload"])) }
     ids = items.map { |item| item.fetch("external_id") }
     if ids.uniq.size != ids.size
       update ? fail_request(412, "VERSION_CONFLICT") : fail_request(409, "RECORD_EXISTS")
@@ -92,7 +95,7 @@ class RecordRepository
       end
       ordered = rows.to_h { |row| [row[:external_id], row] }.values_at(*ids)
       publish_many(ordered, update ? "updated" : "created")
-      ordered
+      ordered.map { |row| decode(row) }
     end
   rescue Sequel::UniqueConstraintViolation
     fail_request(409, "RECORD_EXISTS")
@@ -121,12 +124,22 @@ class RecordRepository
       fail_request(404, "NOT_FOUND_ERROR") unless current
       fail_request(412, "VERSION_CONFLICT") unless current[:lock_version] == version
 
-      row = scope.returning.update(next_version.merge(yield(current))).first
+      changes = yield(decode(current))
+      changes[:payload] = Sequel.pg_jsonb(encode(id, changes[:payload])) if changes.key?(:payload)
+      row = scope.returning.update(next_version.merge(changes)).first
       publish(row, action)
     end
   end
 
   private
+
+  def decode(row)
+    @cipher ? @cipher.decode(row, @tenant) : row
+  end
+
+  def encode(id, data)
+    @cipher ? @cipher.encode(data, @tenant, id) : data
+  end
 
   def next_version
     { lock_version: Sequel[self.class::TABLE][:lock_version] + 1, updated_at: Sequel::CURRENT_TIMESTAMP }
@@ -134,7 +147,7 @@ class RecordRepository
 
   def publish(row, action)
     publish_many([row], action)
-    row
+    decode(row)
   end
 
   def publish_many(rows, action)

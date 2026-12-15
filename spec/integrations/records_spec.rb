@@ -54,6 +54,35 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "preserves explicit managed scopes through rotation" do
+      store = RackApi::KeyStore.new(db, settings)
+      key = store.issue("shop", "admin", scopes: "records:read")
+      fresh = store.change(key[:id], rotate: true)
+      grant = store.lookup(secret: fresh[:secret])
+      expect(grant.allowed?("records:read")).to(be(true))
+      expect(grant.allowed?("records:delete")).to(be(false))
+    end
+
+    it "encrypts selected fields in every write path and rotates the active key without restart" do
+      require "tempfile"
+      Tempfile.create do |file|
+        keys = %w[first second].to_h { |id| [id, Base64.strict_encode64(SecureRandom.random_bytes(32))] }
+        File.write(file.path, JSON.generate(active: "first", keys: keys))
+        config = settings_for("FIELD_KEYRING_FILE" => file.path, "ENCRYPTED_FIELDS" => "contact")
+        repo = RecordRepository.new(db, tenant: "shop", settings: config)
+        item = { "contact" => "sensitive" }
+        expect(repo.create("buyer", item)[:payload]).to(eq(item))
+        expect(db[:records].get(:payload).to_s).not_to(include("sensitive"))
+        File.write(file.path, JSON.generate(active: "second", keys: keys))
+        Records::Update.new(repo).call({ "payload" => { "other" => 2 } }, id: "buyer", version: 1, partial: true)
+        expect(db[:records].get(:payload)["contact"]["kid"]).to(eq("second"))
+        expect(repo.find("buyer")[:payload]).to(include(item))
+        repo.bulk([{ "external_id" => "next", "payload" => item }], update: false)
+        expect(repo.list(limit: 2).last[:payload]).to(eq(item))
+        expect { config.field_cipher.decode(db[:records].first, "other") }.to(raise_error(RackApi::Errors::RequestError))
+      end
+    end
+
     it "joins dependencies, pauses and enforces live limits and cron" do
       jobs = BatchRepository.new(db, tenant: "shop")
       parents = %w[left right].map { |item| jobs.enqueue([item])[:id] }

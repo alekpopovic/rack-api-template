@@ -7,7 +7,7 @@ module RackApi
     PAGES = %w[overview clients keys jobs failed schedules webhooks audit flags database queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
-      "keys" => { "issue" => %w[tenant role], "rotate" => ["id"], "revoke" => ["id"] },
+      "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
       "failed" => { "retry" => %w[tenant id] },
       "schedules" => { "schedule" => %w[tenant id cron], "unschedule" => %w[tenant id], "limits" => %w[tenant slots per_minute] },
       "jobs" => { "pause" => %w[tenant id], "resume" => %w[tenant id], "cancel" => %w[tenant id], "retry" => %w[tenant id] },
@@ -23,7 +23,7 @@ module RackApi
         Rack::Builder.new do
           use(Operator, settings)
           use(Rack::Session::Cookie, key: "operations.session", path: "/admin", secret: settings.admin_session,
-            same_site: :strict, httponly: true, secure: settings.production?, expire_after: 1800)
+            same_site: :strict, httponly: true, secure: settings.production?, expire_after: settings.admin_idle)
           run(Admin.new(settings))
         end.to_app
       end
@@ -39,6 +39,12 @@ module RackApi
       page = request.path_info.delete_prefix("/").presence || "overview"
       return reply(404, error: "Page not found") unless PAGES.include?(page)
 
+      actor = env.fetch("REMOTE_USER")
+      unless request.session[:actor] == actor
+        request.session.clear
+        request.session[:actor] = actor
+        env.fetch("rack.logger").info(event: "admin_login", operator: actor, role: env["operator.role"])
+      end
       csrf = request.session[:csrf] ||= SecureRandom.hex(32)
       writable = @settings.admin_write && @settings.database_enabled? && env["operator.role"] == "admin"
       if request.post?
@@ -178,7 +184,7 @@ module RackApi
         [{ connections: db.pool.size, limit: db.pool.max_size, lag_bytes: Database.lag(@settings.replica ? Database.reader(@settings.replica, db) : db), migration: db[:schema_info].get(:version) }]
       when "keys"
         usage = db[:audit_entries].group(:key_id).select(:key_id, Sequel.function(:max, :created_at).as(:last)).to_hash(:key_id, :last)
-        db[:managed_keys].select(:id, :tenant_id, :role, :expires_at, :revoked_at).reverse(:created_at).limit(100).all.map do |key|
+        db[:managed_keys].select(:id, :tenant_id, :role, :scopes, :expires_at, :revoked_at).reverse(:created_at).limit(100).all.map do |key|
           key.merge(last_used: usage[key[:id]], expires_soon: key[:expires_at] && key[:expires_at] < Time.now + 604_800)
         end
       when "schedules"

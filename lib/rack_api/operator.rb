@@ -23,6 +23,14 @@ module RackApi
     end
 
     def call(env)
+      result = authenticate(env)
+      env.fetch("rack.logger").warn(event: "admin_denied", status: result.first) if [401, 403].include?(result.first)
+      result
+    end
+
+    private
+
+    def authenticate(env)
       roles = @settings.operator_roles
       if roles.empty?
         env["operator.role"] = "admin"

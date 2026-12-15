@@ -1,0 +1,17 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+case ARGV.first
+when "licenses"
+  puts JSON.pretty_generate(Bundler.load.specs.sort_by(&:name).map { |spec| { name: spec.name, version: spec.version.to_s, licenses: spec.licenses } })
+when "access"
+  db = RackApi::Database.writer
+  keys = db[:managed_keys].where(revoked_at: nil).select(:tenant_id, :id, :expires_at, :role, :scopes)
+  keys.each do |key|
+    last = db[:audit_entries].where(tenant_id: key[:tenant_id], key_id: key[:id]).max(:created_at)
+    puts JSON.generate(key.merge(last_activity: last, review: !last || last < Time.now - 30 * 86_400 || key[:expires_at] <= Time.now))
+  end
+else
+  abort "Choose licenses or access"
+end

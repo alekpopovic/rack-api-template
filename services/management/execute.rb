@@ -11,6 +11,7 @@ module Management
         optional(:per_minute).filled(:string, format?: /\A[1-9]\d{0,4}\z/)
         optional(:id).filled(:string, format?: /\A[\w-]{1,128}\z/)
         optional(:tenant).filled(:string, format?: /\A[\w-]{1,64}\z/)
+        optional(:scopes).filled(:string, max_size?: 1024)
         optional(:role).filled(:string, included_in?: RackApi::Access::ROLES.keys)
         optional(:enabled).filled(:string, included_in?: %w[true false])
       end
@@ -32,7 +33,7 @@ module Management
         raise ArgumentError unless @settings.managed_keys
 
         keys = RackApi::KeyStore.new(@db, @settings)
-        return keys.issue(values.fetch(:tenant), values.fetch(:role)) if action == "issue"
+        return keys.issue(values.fetch(:tenant), values.fetch(:role), scopes: values.fetch(:scopes, "*")) if action == "issue"
 
         keys.change(values.fetch(:id), rotate: action == "rotate")
       when "suspend"
