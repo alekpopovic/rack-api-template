@@ -22,7 +22,7 @@ module RackApi
             use(Rack::Cors) do
               allow do
                 origins(*settings.cors_origins)
-                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization", "If-Match", "If-None-Match"],
+                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization", "If-Match", "If-None-Match", "Prefer"],
                   expose: ["X-Request-ID", "Retry-After", "Idempotency-Replayed", "ETag", "Deprecation", "Sunset", "X-Postgres-Status"], methods: [:get, :post, :put, :patch, :delete, :options, :head])
               end
             end

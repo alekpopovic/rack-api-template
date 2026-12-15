@@ -38,3 +38,14 @@ RSpec.describe("Platform profile", :http) do
     cache.invalidate
   end
 end
+
+RSpec.describe("Reader selection", :http) do
+  it "routes strong reads to the writer" do
+    allow(settings).to(receive(:records_enabled).and_return(true))
+    expect(RackApi::Database).to(receive(:resource).with(settings, "default", read: false).and_raise(RackApi::Errors::RequestError.new("unavailable", status: 503, code: "STORE_UNAVAILABLE")))
+    authorize_api
+    header "Prefer", "consistency=strong"
+    get "/api/v1/records"
+    expect(last_response.status).to(eq(503))
+  end
+end

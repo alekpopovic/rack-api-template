@@ -78,7 +78,8 @@ module V1
       return not_found unless settings.records_enabled
 
       tenant = self.class::POLICY.tenant(request)
-      RackApi::Database.resource(settings, tenant, read: request.get? || request.head?) do |db|
+      strong = request.headers["Prefer"].to_s.split(",").map(&:strip).include?("consistency=strong")
+      RackApi::Database.resource(settings, tenant, read: !strong && (request.get? || request.head?)) do |db|
         @repository = self.class::REPOSITORY.new(db, tenant: tenant, publish: settings.outbox_enabled, settings: settings)
         begin
           yield

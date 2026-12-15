@@ -8,3 +8,23 @@ commits. Run bin/build-history with an authenticated GitHub CLI for a local
 snapshot in /admin/builds. Configure RubyGems trusted publishing for release.yml,
 the rubygems environment and the PUBLISH_GEM repository variable before tagging.
 Publication requires the tag to match the packaged gem version.
+
+## PostgreSQL
+
+Send Prefer with value consistency=strong on GET after a write for primary reads.
+The default replica falls back to primary on failed connection probes. The replay
+metric reports unapplied received bytes and -1 for unknown lag. WRITER_CANDIDATES
+is a comma-separated list of additional writer URLs. An HA manager must fence
+the failed primary and promote a new one. Following disconnect or read-only
+errors, the next request probes the candidates. Never retry uncertain writes
+without an idempotency key. Use direct connections for migrations.
+ARCHIVE_MONTHS defaults to zero. A positive value drops whole monthly archive
+partitions older than the cutoff. bin/db anonymous-sample emits synthetic rows
+matching a sample count and omits source identifiers and fields.
+
+For S3 recovery install WAL-G on the database host, set WALG_S3_PREFIX and
+configure the archive settings in ops/pitr/postgresql.conf. Schedule bin/pitr
+backup with PGDATA set. On an isolated restore host, specify BASE_BACKUP and
+RECOVERY_TIME in UTC and run bin/pitr restore with a new absolute path.
+Inspect the restored configuration before starting on a private socket.
+Verify the paused recovery target before promotion.

@@ -27,10 +27,43 @@ module RackApi
 
       def pool
         LOCK.synchronize do
-          @pool = connect unless @pool && @pid == Process.pid
-          @pid = Process.pid
+          if !@pool || @pid != Process.pid
+            @pool = writer
+            @pid = Process.pid
+          end
           @pool
         end
+      end
+
+      def writer
+        return connect if RackApi.settings.standbys.empty?
+
+        require "sequel"
+        [ENV.fetch("DATABASE_URL"), *RackApi.settings.standbys].each do |url|
+          candidate = nil
+          begin
+            candidate = connect(url)
+            return candidate if candidate.fetch("SHOW transaction_read_only").first.values.first == "off"
+          rescue Sequel::DatabaseError
+            # Probe the next configured writer without replaying a failed write.
+          end
+          candidate&.disconnect
+        end
+        unavailable!
+      end
+
+      def lag(db)
+        db.fetch("SELECT CASE WHEN pg_is_in_recovery() THEN pg_wal_lsn_diff(pg_last_wal_receive_lsn(),pg_last_wal_replay_lsn()) ELSE 0 END AS bytes").get(:bytes)&.to_i
+      end
+
+      def reader(url, primary)
+        require "sequel"
+        db = replica(url)
+        db.test_connection
+        db.get(1)
+        db
+      rescue Sequel::DatabaseError, Sequel::PoolTimeout
+        primary
       end
 
       def replica(url)
@@ -43,7 +76,7 @@ module RackApi
 
       def resource(settings, tenant, read:)
         with_connection do |primary|
-          db = read && settings.replica ? replica(settings.replica) : primary
+          db = read && settings.replica ? reader(settings.replica, primary) : primary
           next yield(db) unless settings.rls
 
           db.transaction do
@@ -58,6 +91,11 @@ module RackApi
       rescue LoadError
         unavailable!
       rescue StandardError => error
+        if defined?(Sequel) && !RackApi.settings.standbys.empty? && (error.is_a?(Sequel::DatabaseDisconnectError) ||
+            (error.is_a?(Sequel::DatabaseError) && error.message.include?("read-only transaction")))
+          LOCK.synchronize { @pool = nil }
+          unavailable!
+        end
         raise unless defined?(Sequel) && [Sequel::DatabaseConnectionError, Sequel::DatabaseDisconnectError,
           Sequel::PoolTimeout].any? { |type| error.is_a?(type) }
 

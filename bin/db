@@ -55,6 +55,10 @@ when "warm"
       klass.new(db, tenant: row[:tenant_id]).find(row[:external_id])
     end
   end
+when "anonymous-sample"
+  db[:records].where(deleted_at: nil).limit(1000).select(:id).each_with_index do |_, n|
+    puts JSON.generate(external_id: "sample_#{n}", payload: { name: "Sample #{n}" })
+  end
 when "diagram"
   puts "erDiagram"
   db.tables.sort.each do |table|

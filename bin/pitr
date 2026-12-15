@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${WALG_S3_PREFIX:?Use a dedicated bucket prefix}"
+case "$1" in
+  backup) wal-g backup-push "${PGDATA:?}" ;;
+  restore)
+    target=${2:?Specify an empty directory}
+    [[ ! -e "$target" && "$target" = /* ]] || exit 2
+    [[ "${RECOVERY_TIME:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || exit 2
+    mkdir -m 700 "$target"
+    wal-g backup-fetch "$target" "${BASE_BACKUP:?Select a backup preceding RECOVERY_TIME}"
+    cat >>"$target/postgresql.auto.conf" <<CONFIG
+restore_command = 'wal-g wal-fetch "%f" "%p"'
+recovery_target_time = '$RECOVERY_TIME'
+recovery_target_action = 'pause'
+archive_mode = off
+listen_addresses = ''
+CONFIG
+    touch "$target/recovery.signal" ;;
+  *) exit 2 ;;
+esac

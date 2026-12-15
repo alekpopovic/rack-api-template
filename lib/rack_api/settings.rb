@@ -16,7 +16,11 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
+    attr_reader :standbys, :archive_months
+
     def platform
+      @standbys = @env.fetch("WRITER_CANDIDATES", "").split(",")
+      @archive_months = integer("ARCHIVE_MONTHS", 0, 0..120)
       @admin_enabled = boolean("ADMIN_ENABLED", false)
       @admin_write = boolean("ADMIN_WRITE", false)
       @managed_keys = boolean("MANAGED_KEYS", false)

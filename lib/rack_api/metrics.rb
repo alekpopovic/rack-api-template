@@ -103,6 +103,14 @@ module RackApi
       end
       Cache::COUNTS.each { |key, count| lines << %(rack_cache_total{result="#{key}"} #{count.value}) }
       lines.concat(database_metrics) if @database
+      if RackApi.settings.replica
+        begin
+          lag = Database.lag(Database.replica(RackApi.settings.replica))
+          lines << "rack_replica_replay_bytes #{lag || -1}"
+        rescue StandardError
+          lines << "rack_replica_replay_bytes -1"
+        end
+      end
       lines << "rack_gc_collections_total #{GC.stat(:count)}"
       lines << "rack_heap_live_slots #{GC.stat(:heap_live_slots)}"
       lines << "rack_memory_bytes #{File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i * 1024}" if File.file?("/proc/self/status")

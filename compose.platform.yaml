@@ -19,7 +19,7 @@ x-platform: &platform
   BUNDLE_WITH: integrations
 services:
   postgres:
-    command: ["sh","-ec","if [ ! -e /var/lib/postgresql/data/PG_VERSION ]; then export POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256; fi; exec docker-entrypoint.sh postgres"]
+    command: ["sh","-ec","if [ ! -e /var/lib/postgresql/data/PG_VERSION ]; then export POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256; fi; exec docker-entrypoint.sh postgres -c shared_preload_libraries=pg_stat_statements"]
     volumes:
       - ./ops/replication.sh:/docker-entrypoint-initdb.d/replication.sh:ro
   migrate:

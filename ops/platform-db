@@ -3,6 +3,7 @@
 
 require_relative "../config/boot"
 db = RackApi::Database.pool
+db.run("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
 db.transaction do
   { "rack_app" => ["PLATFORM_APP_PASSWORD", "NOREPLICATION"], "replicator" => ["PLATFORM_REPLICATION_PASSWORD", "REPLICATION"] }.each do |role, (key, permission)|
     next if db[:pg_roles].where(rolname: role).any?

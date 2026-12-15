@@ -8,6 +8,7 @@ class MaintainOperationsJob < ApplicationJob
     return unless settings.database_enabled?
 
     db = RackApi::Database.pool
+    RackApi::Archive.prune(db, settings.archive_months)
     now = Time.now
     receipts = db[:request_receipts].where { expires_at < now }
     receipts.where(digest: receipts.select(:digest).limit(1000)).delete

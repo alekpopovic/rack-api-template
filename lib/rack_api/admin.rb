@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs webhooks audit flags database cache system builds].freeze
+    PAGES = %w[overview clients keys jobs webhooks audit flags database queries cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role], "rotate" => ["id"], "revoke" => ["id"] },
@@ -131,6 +131,11 @@ module RackApi
 
     def records(db, page, tenant)
       case page
+      when "queries"
+        return [{ status: "Enable pg_stat_statements" }] unless db.table_exists?(:pg_stat_statements)
+
+        db[:pg_stat_statements].select(:queryid, :calls, :mean_exec_time, :total_exec_time, :rows)
+          .reverse(:total_exec_time).limit(25).all
       when "database"
         [{ connections: db.pool.size, limit: db.pool.max_size, migration: db[:schema_info].get(:version) }]
       when "keys"
