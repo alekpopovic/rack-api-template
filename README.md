@@ -356,3 +356,7 @@ With integrations and S3_BUCKET, use `bundle exec bin/transfer sign shop csv`. U
 
 ### Resilience
 Use CACHE_CLUSTER_NODES for a clustered cache with the integrations bundle. Sidekiq and quota storage stay on standalone Redis or Sentinel. Run bin/test-failover for an isolated three-Sentinel drill with ephemeral Redis nodes. Circuit breakers guard cache access and discovery reads. MAINTENANCE_MODE leaves probes and operator tools online. MAX_INFLIGHT bounds concurrent API dispatch per process (0 disables the cap). OPERATION_TIMEOUTS shortens cooperative deadlines in milliseconds by controller#action. Configure SQL and transport timeouts independently.
+
+### Generator profiles
+Try `bundle exec bin/generate resource products title:string --search --cache --audit --webhooks --admin`. Search adds a GIN index. The switches generate an opt-in configuration example under config/profiles. Review global settings and supply credentials separately. Generate an adapter with `bin/generate integration stripe`, slack or s3. Use STRIPE_API_KEY, SLACK_WEBHOOK_URL or the existing S3 configuration in your secret store.
+Use `bin/generate sdk`, `docs` and `diagram` for clients, site and database diagrams. Make targets include doctor-full, dashboard, seed-demo, reset-dev, test-contract, test-chaos, test-load, test-soak, test-failover and release-check.

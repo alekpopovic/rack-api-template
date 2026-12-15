@@ -8,8 +8,13 @@ require "active_support/inflector"
 
 Dir.chdir(File.expand_path("..", __dir__))
 kind, name, *fields = ARGV
+if %w[sdk docs diagram].include?(kind)
+  abort "Unexpected arguments" if name
+  exec(RbConfig.ruby, "bin/generate-client") if kind == "sdk"
+  exec("make", kind == "docs" ? "site" : "db-diagram")
+end
 kind = "resource" if kind == "crud"
-unless (fields.empty? || kind == "resource") && %w[test endpoint service job contract resource migration middleware serializer policy event webhook].include?(kind) &&
+unless (fields.empty? || kind == "resource") && %w[test endpoint service job contract resource migration middleware serializer policy event webhook integration].include?(kind) &&
     name&.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
   abort "Usage: bin/generate resource products | endpoint users | service users/create | job send_email | contract create_user"
 end
@@ -41,6 +46,9 @@ when "migration"
     body = "alter_table(:#{match[2]}) { add_column :#{match[1]}, String }"
   else
     body = "# Add reversible schema changes here."
+  end
+  if switches.include?("--search")
+    relations << %Q(      index Sequel.lit("to_tsvector('simple', external_id || ' ' || payload::text)"), type: :gin, name: :#{name}_search\n)
   end
   files[format("db/migrations/%03d_%s.rb", version, name)] = "Sequel.migration do\n  change do\n    #{body}\n  end\nend\n"
 when "middleware"
@@ -78,7 +86,53 @@ when "event", "webhook"
       end
     end
   RUBY
+when "integration"
+  body = case name
+  when "stripe"
+    <<~CODE
+      def call(customer_id)
+        require "faraday"
+        raise ArgumentError unless customer_id.match?(/\\Acus_[a-zA-Z0-9]+\\z/)
+
+        client = Faraday.new(url: "https://api.stripe.com", request: { timeout: 5, open_timeout: 2 })
+        response = client.get("/v1/customers/\#{customer_id}") { |r| r.headers["Authorization"] = "Bearer \#{ENV.fetch("STRIPE_API_KEY")}" }
+        raise "Customer lookup failed" unless response.success?
+
+        JSON.parse(response.body)
+      end
+    CODE
+  when "slack"
+    <<~CODE
+      def call(text)
+        require "faraday"
+        uri = URI(ENV.fetch("SLACK_WEBHOOK_URL"))
+        raise ArgumentError unless uri.is_a?(URI::HTTPS) && uri.host == "hooks.slack.com"
+
+        client = Faraday.new(url: uri.origin, request: { timeout: 5, open_timeout: 2 })
+        response = client.post(uri.request_uri, JSON.generate(text: text), "Content-Type" => "application/json")
+        raise "Notification failed" unless response.success?
+
+        true
+      end
+    CODE
+  when "s3"
+    <<~CODE
+      def call(tenant, io)
+        RackApi::Integrations::Resources.new(tenant).upload(io)
+      end
+    CODE
+  else
+    abort "Choose stripe, slack or s3"
+  end
+  files["services/#{name}_integration.rb"] = "class #{klass}Integration < ApplicationService\n#{body.lines.map { |line| line.strip.empty? ? line : "  "+line }.join}end\n"
 when "resource"
+  switches, fields = fields.partition { |field| field.start_with?("--") }
+  profiles = { "--admin" => "ADMIN_ENABLED=true", "--cache" => "CACHE_TTL=60", "--webhooks" => "OUTBOX_ENABLED=true",
+    "--audit" => "AUDIT_ENABLED=true", "--search" => "RECORDS_ENABLED=true" }
+  abort "Unsupported resource flag" unless (switches - profiles.keys).empty?
+  unless switches.empty?
+    files["config/profiles/#{name}.env.example"] = switches.uniq.map { |key| profiles.fetch(key) }.join("\n") + "\n"
+  end
   types = { "string" => "string", "decimal" => "number", "integer" => "integer", "boolean" => "boolean" }
   examples = { "string" => "sample", "decimal" => 1.5, "integer" => 1, "boolean" => true }
   references = {}
@@ -316,7 +370,7 @@ end
 files.each_key { |file| abort "Already exists: #{file}" if File.exist?(file) }
 files.each do |file, source|
   FileUtils.mkdir_p(File.dirname(file))
-  File.write(file, "# frozen_string_literal: true\n\n#{source}", mode: "wx")
+  File.write(file, file.end_with?(".rb") ? "# frozen_string_literal: true\n\n#{source}" : source, mode: "wx")
   puts file
 end
 if doc

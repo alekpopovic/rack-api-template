@@ -206,3 +206,30 @@ memory-check:
 
 check-clients:
 	@bin/check-clients
+
+.PHONY: doctor-full dashboard reset-dev seed-demo test-chaos test-contract test-load test-soak test-failover release-check
+doctor-full: doctor
+	@bundle check && bundle exec bin/check
+	@docker compose config --quiet && docker info >/dev/null
+	@command -v helm && command -v git
+
+dashboard:
+	@echo 'http://127.0.0.1:3000/admin/overview'
+	@curl --max-time 4 --silent --output /dev/null --write-out 'HTTP %{http_code}\n' http://127.0.0.1:3000/admin/overview
+
+reset-dev: db-reset
+seed-demo: db-seed
+test-chaos: check-extended test-failover
+test-contract:
+	bin/test-db spec/requests spec/integrations/records_spec.rb spec/generator_spec.rb
+
+test-load: build
+	bin/load-image "$(IMAGE)"
+
+test-soak: build
+	PROFILE=soak bin/load-image "$(IMAGE)"
+
+test-failover:
+	bin/test-failover
+
+release-check: verify package site

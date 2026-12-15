@@ -15,7 +15,14 @@ RSpec.describe("Resource generator") do
       env = { "RACK_ENV" => "test", "COVERAGE" => nil, "BUNDLE_GEMFILE" => File.join(RackApi::ROOT, "Gemfile") }
       name = "sample#{SecureRandom.hex(4)}_products"
       generate = [RbConfig.ruby, "bin/generate", "resource", name]
-      _, error, status = Open3.capture3(env, *generate, chdir: dir)
+      %w[stripe slack s3].each do |adapter|
+        _, error, status = Open3.capture3(env, RbConfig.ruby, "bin/generate", "integration", adapter, chdir: dir)
+        expect(status.success?).to(be(true), error)
+        _, error, status = Open3.capture3(RbConfig.ruby, "-c", "services/#{adapter}_integration.rb", chdir: dir)
+        expect(status.success?).to(be(true), error)
+      end
+      _, error, status = Open3.capture3(env, *generate, "--cache", "--search", "--audit", "--webhooks", "--admin", chdir: dir)
+      expect(File.read("#{dir}/config/profiles/#{name}.env.example")).to(include("CACHE_TTL", "ADMIN_ENABLED"))
       expect(status.success?).to(be(true), error)
       output, status = Open3.capture2e(env, RbConfig.ruby, Gem.bin_path("rspec-core", "rspec"),
         "-r", "./spec/spec_helper", "spec", chdir: dir)
