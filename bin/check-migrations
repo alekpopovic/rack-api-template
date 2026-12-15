@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+files = Dir["db/migrations/*.rb"].sort
+abort "Migration numbers must be unique and consecutive" unless files.map { |file| File.basename(file).to_i } == (1..files.size).to_a
+files.each do |path|
+  text = File.read(path)
+  abort "Missing rollback in #{path}" unless text.match?(/^  (change|down) do/)
+  forward = text.split(/^  down do/).first
+  abort "Review destructive migration #{path}" if forward.match?(/\b(drop_table|drop_column|truncate|rename_column|set_column_type)\b/i)
+end
+puts "Checked #{files.size} migrations"

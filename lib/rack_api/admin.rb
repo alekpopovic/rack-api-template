@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs failed schedules webhooks attempts audit flags database queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview clients keys jobs failed schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
@@ -173,12 +173,16 @@ module RackApi
       case page
       when "edges"
         db[:job_edges].order(:child).limit(100).all
+      when "tables"
+        Diagnostics.new(db).tables
+      when "locks"
+        Diagnostics.new(db).locks
       when "indexes"
-        db[:pg_stat_user_indexes].select(:relname, :indexrelname, :idx_scan).order(:idx_scan).limit(50).all
+        db[:pg_stat_user_indexes].select(:relname, :indexrelname, :idx_scan, Sequel.lit("idx_scan = 0 AS unused_since_reset")).order(:idx_scan).limit(50).all
       when "queries"
         return [{ status: "Enable pg_stat_statements" }] unless db.table_exists?(:pg_stat_statements)
 
-        db[:pg_stat_statements].select(:queryid, :calls, :mean_exec_time, :total_exec_time, :rows)
+        db[:pg_stat_statements].select(:queryid, :calls, :mean_exec_time, :total_exec_time, :rows, (Sequel[:mean_exec_time] >= @settings.slow_ms).as(:slow))
           .reverse(:total_exec_time).limit(25).all
       when "database"
         [{ connections: db.pool.size, limit: db.pool.max_size, lag_bytes: Database.lag(@settings.replica ? Database.reader(@settings.replica, db) : db), migration: db[:schema_info].get(:version) }]

@@ -54,6 +54,14 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "samples table growth, locks and bounded query plans" do
+      stats = RackApi::Diagnostics.new(db)
+      2.times { stats.snapshot }
+      expect(stats.tables.map { |row| row[:relname] }).to(include("records"))
+      expect(stats.locks.first).to(have_key(:deadlocks))
+      expect(stats.explain).not_to(be_empty)
+    end
+
     it "preserves explicit managed scopes through rotation" do
       store = RackApi::KeyStore.new(db, settings)
       key = store.issue("shop", "admin", scopes: "records:read")

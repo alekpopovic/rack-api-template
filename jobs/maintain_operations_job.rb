@@ -4,6 +4,7 @@ class MaintainOperationsJob < ApplicationJob
   sidekiq_options queue: "low", retry: 3
 
   def perform
+    RackApi::Diagnostics.new(RackApi::Database.pool).snapshot if RackApi.settings.database_enabled?
     settings = RackApi.settings
     return unless settings.database_enabled?
 

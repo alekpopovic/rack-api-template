@@ -47,6 +47,8 @@ end
 db = RackApi::Database.connect(url)
 version = db.table_exists?(:schema_info) ? db[:schema_info].get(:version) : 0
 case command
+when "snapshot" then RackApi::Diagnostics.new(db).snapshot
+when "explain" then puts JSON.pretty_generate(RackApi::Diagnostics.new(db).explain)
 when "warm"
   RackApi::ResourceTables::ALL.each do |table|
     klass = Class.new(RecordRepository)

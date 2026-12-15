@@ -21,6 +21,7 @@ lint:
 	bundle exec rubocop
 
 check:
+	bin/check-migrations
 	bundle exec ./bin/check
 	bundle exec rubocop
 	bundle exec rspec
