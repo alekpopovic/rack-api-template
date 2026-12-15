@@ -25,3 +25,11 @@ Dockerfile*
 Makefile
 Procfile.dev
 README.md
+AGENTS.md
+ops
+bench
+bin/generate
+bin/benchmark
+bin/routes
+docs/*.md
+bin/load-image

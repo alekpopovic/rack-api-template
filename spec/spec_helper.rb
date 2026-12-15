@@ -1,5 +1,14 @@
 # frozen_string_literal: true
 
+if ENV["COVERAGE"] == "1"
+  require "simplecov"
+  SimpleCov.start do
+    skip "/spec/"
+    cover "{api,contracts,jobs,lib,services}/**/*.rb"
+    minimum_coverage 90
+  end
+end
+
 ENV["RACK_ENV"] = "test"
 require_relative "../config/boot"
 require "rack/test"

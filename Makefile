@@ -2,7 +2,7 @@ IMAGE ?= rack-api:local
 
 .PHONY: help setup dev console test lint check build api jobs smoke
 help:
-	@echo "Targets: setup dev console test lint check build api jobs smoke"
+	@echo "Targets: setup dev console test lint lint-fix check build api jobs smoke integrations coverage audit routes docs benchmark profile load logs down migrate monitor ci"
 
 setup:
 	./bin/setup
@@ -35,3 +35,49 @@ jobs:
 
 smoke:
 	bundle exec ./bin/smoke-image "$(IMAGE)"
+
+.PHONY: lint-fix coverage audit routes docs benchmark profile load logs down ci integrations migrate monitor
+lint-fix:
+	bundle exec rubocop -a
+
+integrations:
+	BUNDLE_WITH=integrations bundle install
+
+coverage:
+	BUNDLE_WITH=integrations COVERAGE=1 bundle exec rspec
+
+audit:
+	bundle exec bundle-audit check --update
+
+routes:
+	bundle exec ./bin/routes
+
+docs:
+	bundle exec rspec spec/requests/v1_spec.rb
+
+benchmark:
+	bundle exec ruby --disable-yjit bin/benchmark
+	bundle exec ruby --yjit bin/benchmark
+
+profile:
+	PROFILE=object bundle exec ruby bin/benchmark
+
+load:
+	docker compose run --rm k6
+
+logs:
+	docker compose logs -f api sidekiq
+
+down:
+	docker compose -f compose.yaml -f ops/compose.yaml down
+
+migrate:
+	BUNDLE_WITH=integrations bundle exec ruby -r./config/boot -e 'records = RackApi::Integrations::Records; records.migrate(records.connect)'
+
+monitor:
+	@bundle exec ruby -rdotenv -rsecurerandom -e 'Dotenv.load; ENV["METRICS_TOKEN"] = SecureRandom.hex(32) if ENV["METRICS_TOKEN"].to_s.empty?; exec("docker", "compose", "-f", "compose.yaml", "-f", "ops/compose.yaml", "up", "-d", "grafana", "alloy", "proxy")'
+	docker compose logs -f --no-color --no-log-prefix api sidekiq > log/compose.log
+
+ci: check integrations coverage audit benchmark build
+	$(MAKE) smoke
+	./bin/load-image "$(IMAGE)"

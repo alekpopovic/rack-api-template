@@ -1,6 +1,8 @@
 ---
 :queues:
-  - default
+  - [critical, 6]
+  - [default, 3]
+  - [low, 1]
 
 :scheduler:
   :schedule:

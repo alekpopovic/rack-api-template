@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+ENV["RACK_ENV"] = "test"
+require_relative "../config/boot"
+require "stackprof"
+
+def elapsed
+  start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  yield
+  Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
+end
+
+settings = RackApi::Settings.new("RACK_ENV" => "test", "CLIENT_API_KEY" => SecureRandom.hex(32))
+app = RackApi::Application.build(settings: settings, logger: Logger.new(File::NULL))
+client = Rack::MockRequest.new(app)
+count = Integer(ENV.fetch("ITERATIONS", "1000"))
+abort "ITERATIONS must be positive" unless count.positive?
+payload = {data: [{message: "Hello"}], meta: {page: 1, total: 1}}
+json = elapsed { count.times { JSON.generate(payload) } }
+samples = []
+request = lambda do
+  response = client.get("/api/v1/examples", "HTTP_API_KEY" => settings.api_key)
+  abort "Unexpected status #{response.status}" unless response.status == 200
+end
+50.times { request.call }
+mode = ENV.fetch("PROFILE", "cpu").to_sym
+abort "Select cpu or object" unless [:cpu, :object].include?(mode)
+before = GC.stat(:total_allocated_objects)
+StackProf.run(mode: mode, out: File.join(RackApi::ROOT, "tmp/profile-#{mode}.dump")) do
+  count.times { samples << elapsed(&request) * 1000 }
+end
+allocated = GC.stat(:total_allocated_objects) - before
+samples.sort!
+result = {requests: count, yjit: RubyVM::YJIT.enabled?, allocations_per_request: allocated.fdiv(count),
+          json_us: json * 1_000_000 / count}
+[50, 95, 99].each { |p| result["p#{p}_ms"] = samples[(count * p / 100.0).ceil - 1].round(3) }
+puts JSON.pretty_generate(result)
+abort "P95 budget exceeded" if result["p95_ms"] > Float(ENV.fetch("P95_MS", "25"))

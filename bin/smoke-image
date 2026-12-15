@@ -54,7 +54,9 @@ begin
   api_key = SecureRandom.hex(32)
   username = "smoke-user"
   password = SecureRandom.hex(32)
+  metrics_token = SecureRandom.hex(32)
   env = {
+    "METRICS_TOKEN" => metrics_token, "IDEMPOTENCY_TTL" => "60", "RATE_LIMIT_CLIENT" => "50", "RATE_LIMIT_IP" => "100",
     "RACK_ENV" => "production", "REDIS_URL" => "redis://#{redis}:6379", "REDIS_DB" => "1",
     "CLIENT_API_KEY" => api_key, "SIDEKIQ_WEB_ENABLED" => "true", "SIDEKIQ_WEB_USERNAME" => username,
     "SIDEKIQ_WEB_PASSWORD" => password, "SIDEKIQ_WEB_SESSION_SECRET" => SecureRandom.hex(64),
@@ -69,9 +71,11 @@ begin
     "-p", "127.0.0.1::3000", *env_args, image)
   port = JSON.parse(docker("inspect", api)).first.fetch("NetworkSettings").fetch("Ports").fetch("3000/tcp").first.fetch("HostPort").to_i
 
-  request = lambda do |path, method: :get, dashboard: false, body: nil, cookie: nil, api_auth: false|
+  request = lambda do |path, method: :get, dashboard: false, body: nil, cookie: nil, api_auth: false, token: nil, metrics: false|
     klass = {get: Net::HTTP::Get, post: Net::HTTP::Post}.fetch(method)
     message = klass.new(path)
+    message["Idempotency-Key"] = token if token
+    message["Authorization"] = "Bearer #{metrics_token}" if metrics
     message.basic_auth(username, password) if dashboard
     message["Api-Key"] = api_key if api_auth
     # Simulate TLS termination at the trusted reverse proxy.
@@ -97,8 +101,20 @@ begin
   raise "Password was logged" if docker("logs", api).include?("never-log-this-password")
   puts "Production API: authentication, validation, malformed JSON, redacted logs"
 
+  payload = JSON.generate(email: "user@example.com", password: "test")
+  path = "/api/v1/examples/validate"
+  results = 2.times.map { request.call(path, method: :post, body: payload, api_auth: true, token: "test") }
+  raise "Idempotency replay failed" unless results.all? { |r| r.code == "200" } && results.last["Idempotency-Replayed"] == "true"
+  raise "Stale request ID" unless results.all? { |r| JSON.parse(r.body).dig("meta", "request_id") == r["X-Request-ID"] }
+  raise "Conflict missing" unless request.call(path, method: :post, body: "{}", api_auth: true, token: "test").code == "409"
+  raise "Metrics authentication missing" unless request.call("/metrics").code == "401"
+  raise "Metrics missing" unless request.call("/metrics", metrics: true).body.include?("rack_http_duration_seconds_bucket")
+  raise "Validation missing" unless request.call(path, method: :post, body: "{}", api_auth: true, token: "fix").code == "422"
+  raise "Corrected retry failed" unless request.call(path, method: :post, body: payload, api_auth: true, token: "fix").code == "200"
+  puts "Redis limits, idempotency replay and metrics passed"
+
   raise "Dashboard authentication missing" unless request.call("/sidekiq/").code == "401"
-  %w[/sidekiq/ /sidekiq/busy /sidekiq/queues /sidekiq/retries /sidekiq/scheduled /sidekiq/recurring-jobs /sidekiq/stylesheets/style.css /sidekiq/javascripts/application.js].each do |path|
+  %w[/sidekiq/ /sidekiq/busy /sidekiq/queues /sidekiq/retries /sidekiq/scheduled /sidekiq/recurring-jobs /sidekiq/stylesheets/application.css /sidekiq/javascripts/application.js].each do |path|
     raise "Dashboard page failed: #{path}" unless request.call(path, dashboard: true).code == "200"
   end
   eventually("Recurring schedule") { request.call("/sidekiq/recurring-jobs", dashboard: true).body.include?("hello_world") }
@@ -139,6 +155,12 @@ begin
   docker("stop", redis)
   raise "Readiness did not fail with Redis down" unless request.call("/health/ready").code == "503"
   raise "Liveness depends on Redis" unless request.call("/health/live").code == "200"
+  threads = 4.times.map do
+    Thread.new { 5.times.map { request.call("/health/live").code } }
+  end
+  raise "Concurrent liveness failed" unless threads.flat_map(&:value).all? { |code| code == "200" }
+  docker("stop", "--time", "35", api)
+  raise "Puma did not stop cleanly" unless JSON.parse(docker("inspect", api)).first.fetch("State").fetch("ExitCode").zero?
   puts "Shutdown and health checks: passed"
 rescue StandardError => error
   $stderr.puts(error.message)

@@ -1,0 +1,35 @@
+version = 1
+name = "Rack API"
+
+[setup]
+script = "BUNDLE_FROZEN=true make setup"
+
+[[actions]]
+name = "Check"
+icon = "test"
+command = "make check"
+
+[[actions]]
+name = "Test"
+icon = "test"
+command = "make test"
+
+[[actions]]
+name = "Lint"
+icon = "tool"
+command = "make lint"
+
+[[actions]]
+name = "Run API and worker"
+icon = "run"
+command = "docker compose up -d redis && make dev"
+
+[[actions]]
+name = "OpenAPI contracts"
+icon = "test"
+command = "make docs"
+
+[[actions]]
+name = "Benchmark"
+icon = "tool"
+command = "make benchmark"

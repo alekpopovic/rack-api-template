@@ -1,9 +1,10 @@
 # Rack API template
 
 Ruby 4, Rack, Action Controller, dry-validation, Sidekiq and Redis.
-This template provides authenticated example endpoints, JSON error handling,
-structured logs and an optional Sidekiq dashboard. It has no user database or
-user login implementation.
+This template includes versioned and legacy endpoints, JSON errors, structured logs
+and an optional Sidekiq dashboard. The basic API runs without a relational database.
+See [the operating guide](docs/operations.md) for client rotation, traffic limits,
+monitoring, generators and optional PostgreSQL, identity and delivery adapters.
 
 ## Local development
 
@@ -53,6 +54,10 @@ configuration as the API. `make help` lists the other commands.
 | GET / HEAD | `/health/ready` | Public | Checks Redis with a bounded timeout; returns 503 if unavailable. |
 | GET | `/examples` | `Api-Key` | Example JSON response. |
 | POST | `/examples/validate` | `Api-Key` | Validates an email/password payload; returns only email and `valid`. |
+| GET | `/api/v1/examples` | `Api-Key` | Example collection with `page` and `per_page` parameters. |
+| POST | `/api/v1/examples/validate` | `Api-Key` | Wraps the result in `data` and `meta.request_id`. |
+| GET | `/docs`, `/openapi.json` | Public when enabled | Swagger UI and the [OpenAPI specification](docs/openapi.yaml). |
+| GET | `/metrics` | Bearer token | Optional Prometheus endpoint. |
 | GET / POST | `/sidekiq` | HTTP Basic | Optional dashboard, including Recurring Jobs. |
 
 Send the raw `CLIENT_API_KEY` in the `Api-Key` header, without Base64 encoding.
@@ -78,13 +83,13 @@ Successful response:
 Request bodies must be JSON objects. Unknown fields and invalid values return
 422; malformed JSON returns 400, oversized bodies 413, and unsupported content
 types 415. Errors include `errors` and `request_id`. Unexpected application
-errors return a generic 500. Every response includes `X-Request-ID`; JSON
-responses are marked `Cache-Control: no-store`.
+errors return a generic 500. Every response includes `X-Request-ID`; application
+JSON responses use `Cache-Control: no-store`. Documentation uses a short public cache and ETags.
 
 ## Configuration
 
-Configuration is validated at startup. The HTTP application requires a
-`CLIENT_API_KEY` with at least 32 characters. Workers and the console can start
+Configuration is validated at startup. HTTP clients require a key of at least 32 characters
+from `CLIENT_API_KEY` or the `CLIENT_API_KEYS` map. Workers and the console can start
 without HTTP credentials.
 
 | Variable | Default | Purpose |
@@ -149,6 +154,17 @@ messages. Job logs include job ID, class and execution duration. Collect these
 JSON events centrally and monitor HTTP errors and duration, Sidekiq failures,
 queue latency and Redis capacity. The dashboard exposes Sidekiq statistics;
 external alert delivery is configured in your monitoring platform.
+
+## Development tools
+
+Run `make routes` to list application routes. Open http://localhost:3000/docs in
+development. Run `make docs` after changing the schema and `make check` for the
+default suite. Use `make integrations coverage` for the extended suite and
+`make ci` to include audit, benchmarks, Docker, Redis and k6.
+
+Project-specific Codex instructions live in [AGENTS.md](AGENTS.md). The seven
+[skills](.agents/skills/) cover endpoints, jobs, services, tests, review, OpenAPI
+and release checks.
 
 ## Verification
 

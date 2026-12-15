@@ -1,0 +1,3 @@
+interface:
+  display_name: "Release Check"
+  short_description: "Verify local release readiness for the Rack API image"

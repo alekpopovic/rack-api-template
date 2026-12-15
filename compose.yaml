@@ -42,6 +42,19 @@ services:
     <<: *app
     command: ["bundle", "exec", "rerun", "--background", "--dir", ".", "--pattern", "**/*.{rb,ru,yml,yaml}", "--ignore", ".git/**,tmp/**,log/**,spec/**", "--", "./bin/sidekiq", "-r", "./config/sidekiq.rb", "-C", "config/sidekiq.yml"]
 
+  k6:
+    profiles: ["benchmark"]
+    image: grafana/k6:1.0.0
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      CLIENT_API_KEY: ${CLIENT_API_KEY:-}
+      PORT: ${PORT:-3000}
+    volumes:
+      - ./bench:/scripts:ro
+    command: ["run", "/scripts/load.js"]
+
 volumes:
   redis:
   gems:

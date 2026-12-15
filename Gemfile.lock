@@ -1,9 +1,9 @@
 GEM
   remote: https://rubygems.org/
   specs:
-    actionpack (8.0.5.2)
-      actionview (= 8.0.5.2)
-      activesupport (= 8.0.5.2)
+    actionpack (8.1.4.1)
+      actionview (= 8.1.4.1)
+      activesupport (= 8.1.4.1)
       nokogiri (>= 1.8.5)
       rack (>= 2.2.4)
       rack-session (>= 1.0.1)
@@ -11,13 +11,13 @@ GEM
       rails-dom-testing (~> 2.2)
       rails-html-sanitizer (~> 1.6)
       useragent (~> 0.16)
-    actionview (8.0.5.2)
-      activesupport (= 8.0.5.2)
+    actionview (8.1.4.1)
+      activesupport (= 8.1.4.1)
       builder (~> 3.1)
       erubi (~> 1.11)
       rails-dom-testing (~> 2.2)
       rails-html-sanitizer (~> 1.6, >= 1.7.2)
-    activesupport (8.0.5.2)
+    activesupport (8.1.4.1)
       base64
       bigdecimal
       concurrent-ruby (~> 1.0, >= 1.3.1)
@@ -31,8 +31,27 @@ GEM
       tzinfo (~> 2.0, >= 2.0.5)
       uri (>= 0.13.1)
     ast (2.4.3)
+    aws-eventstream (1.4.1)
+    aws-partitions (1.1321.0)
+    aws-sdk-core (3.276.0)
+      aws-eventstream (~> 1, >= 1.4.1)
+      aws-partitions (~> 1, >= 1.992.0)
+      aws-sigv4 (~> 1.9)
+      base64
+      bigdecimal
+      jmespath (~> 1, >= 1.6.1)
+      logger
+      rexml (~> 3.4, >= 3.4.2)
+    aws-sdk-kms (1.147.0)
+      aws-sdk-core (~> 3, >= 3.276.0)
+      aws-sigv4 (~> 1.5)
+    aws-sdk-s3 (1.248.1)
+      aws-sdk-core (~> 3, >= 3.276.0)
+      aws-sdk-kms (~> 1)
+      aws-sigv4 (~> 1.5)
+    aws-sigv4 (1.12.1)
+      aws-eventstream (~> 1, >= 1.0.2)
     base64 (0.3.0)
-    benchmark (0.5.0)
     bigdecimal (4.1.3)
     builder (3.3.0)
     bundler-audit (0.9.3)
@@ -91,11 +110,27 @@ GEM
       activesupport (>= 6.1.0)
     faker (3.5.1)
       i18n (>= 1.8.11, < 2)
+    faraday (2.16.0)
+      faraday-net_http (>= 2.0, < 3.6)
+      json
+      logger
+    faraday-net_http (3.5.0)
+      net-http (~> 0.5)
     ffi (1.17.2)
+    flipper (1.5.1)
+      concurrent-ruby (< 2)
+      logger (< 2)
+      pstore (< 1)
     foreman (0.88.1)
     fugit (1.14.0)
       et-orbi (~> 1.4)
       raabro (~> 1.4)
+    google-protobuf (4.33.6)
+      bigdecimal
+      rake (>= 13)
+    googleapis-common-protos-types (1.25.0)
+      google-protobuf (~> 4.26)
+    hana (1.3.7)
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     io-console (0.8.0)
@@ -103,7 +138,15 @@ GEM
       pp (>= 0.6.0)
       rdoc (>= 4.0.0)
       reline (>= 0.4.2)
+    jmespath (1.7.0)
     json (2.21.2)
+    json_schemer (2.5.0)
+      bigdecimal
+      hana (~> 1.3)
+      regexp_parser (~> 2.0)
+      simpleidn (~> 0.2)
+    jwt (3.4.0)
+      base64
     language_server-protocol (3.17.0.5)
     lint_roller (1.1.0)
     listen (3.9.0)
@@ -113,23 +156,75 @@ GEM
     loofah (2.25.3)
       crass (~> 1.0.2)
       nokogiri (>= 1.19.5)
+    mail (2.9.1)
+      logger
+      mini_mime (>= 0.1.1)
+      net-imap
+      net-pop
+      net-smtp
+    mini_mime (1.1.5)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
+    net-http (0.11.0)
+      net-protocol (>= 0.3.0)
+      uri (>= 0.11.1)
+    net-imap (0.6.9)
+      date
+      net-protocol
+    net-pop (0.1.2)
+      net-protocol
+    net-protocol (0.4.0)
+      timeout
+    net-smtp (0.5.2)
+      net-protocol
     nio4r (2.7.4)
+    nokogiri (1.19.7-x86_64-linux-gnu)
+      racc (~> 1.4)
+    opentelemetry-api (1.12.0)
+      logger
+    opentelemetry-common (0.25.2)
+      opentelemetry-api (~> 1.0)
+    opentelemetry-exporter-otlp (0.37.1)
+      google-protobuf (>= 3.18)
+      googleapis-common-protos-types (~> 1.3)
+      opentelemetry-api (~> 1.1)
+      opentelemetry-common (~> 0.20)
+      opentelemetry-exporter-otlp-common (~> 0.3)
+      opentelemetry-sdk (~> 1.10)
+      opentelemetry-semantic_conventions
+    opentelemetry-exporter-otlp-common (0.5.0)
+      google-protobuf (>= 3.18)
+      googleapis-common-protos-types (~> 1.3)
+      opentelemetry-api (~> 1.1)
+      opentelemetry-common (~> 0.20)
+    opentelemetry-registry (0.6.3)
+      opentelemetry-api (~> 1.1)
+    opentelemetry-sdk (1.14.0)
+      logger
+      opentelemetry-api (~> 1.1)
+      opentelemetry-common (~> 0.20)
+      opentelemetry-registry (~> 0.2)
+      opentelemetry-semantic_conventions
+    opentelemetry-semantic_conventions (1.45.0)
+      opentelemetry-api (~> 1.0)
     parallel (1.27.0)
     parser (3.3.8.0)
       ast (~> 2.4.1)
       racc
+    pg (1.7.1-x86_64-linux)
     pp (0.6.2)
       prettyprint
     prettyprint (0.2.0)
     prism (1.9.0)
+    pstore (0.3.0)
     psych (5.2.6)
       date
       stringio
-    puma (8.0.2)
+    puma (8.0.5)
       nio4r (~> 2.0)
+    pundit (2.5.2)
+      activesupport (>= 3.0.0)
     raabro (1.5.0)
     racc (1.7.3)
     rack (3.1.24)
@@ -163,7 +258,7 @@ GEM
       io-console (~> 0.5)
     rerun (0.14.0)
       listen (~> 3.0)
-    rexml (3.4.2)
+    rexml (3.4.8)
     rspec (3.13.0)
       rspec-core (~> 3.13.0)
       rspec-expectations (~> 3.13.0)
@@ -198,6 +293,12 @@ GEM
     rufus-scheduler (3.9.2)
       fugit (~> 1.1, >= 1.11.1)
     securerandom (0.4.1)
+    sentry-ruby (7.3.0)
+      bigdecimal
+      concurrent-ruby (~> 1.0, >= 1.0.2)
+      logger
+    sequel (5.111.1)
+      bigdecimal
     sidekiq (7.3.10)
       base64
       connection_pool (>= 2.3.0, < 3)
@@ -207,8 +308,12 @@ GEM
     sidekiq-scheduler (6.0.2)
       rufus-scheduler (~> 3.2)
       sidekiq (>= 7.3, < 9)
+    simplecov (1.3.2)
+    simpleidn (0.3.0)
+    stackprof (0.2.28)
     stringio (3.1.1)
     thor (1.5.0)
+    timeout (0.6.1)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
     unicode-display_width (3.1.4)
@@ -219,9 +324,11 @@ GEM
     zeitwerk (2.6.17)
 
 PLATFORMS
+  x86_64-linux
 
 DEPENDENCIES
   actionpack
+  aws-sdk-s3
   bundler-audit
   cgi
   connection_pool (~> 2.5)
@@ -230,8 +337,17 @@ DEPENDENCIES
   dry-validation
   factory_bot
   faker
+  faraday
+  flipper
   foreman
-  puma (~> 8.0)
+  json_schemer
+  jwt
+  mail
+  opentelemetry-exporter-otlp
+  opentelemetry-sdk
+  pg
+  puma (~> 8.0.4)
+  pundit
   rack-cors
   rack-session
   rack-test
@@ -241,12 +357,16 @@ DEPENDENCIES
   rerun
   rspec
   rubocop-shopify
+  sentry-ruby
+  sequel
   sidekiq
   sidekiq-scheduler
+  simplecov
+  stackprof
   zeitwerk
 
 RUBY VERSION
-   ruby 4.0.5p0
+  ruby 4.0.5p0
 
 BUNDLED WITH
-   2.6.8
+  4.0.14

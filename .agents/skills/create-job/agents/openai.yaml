@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Job"
+  short_description: "Add a Sidekiq job or recurring task to the Rack API"

@@ -2,6 +2,7 @@
 
 module RackApi
   class Settings
+    attr_reader :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
     attr_reader :environment, :app_name, :log_level, :port, :min_threads,
       :max_threads, :web_concurrency, :sidekiq_concurrency, :sidekiq_timeout,
       :redis_options, :max_request_bytes, :cors_origins
@@ -12,6 +13,14 @@ module RackApi
       unless %w[development test production].include?(@environment)
         raise ArgumentError, "RACK_ENV must be development, test, or production"
       end
+      @ip_limit = integer("RATE_LIMIT_IP", 0, 0..1_000_000)
+      @client_limit = integer("RATE_LIMIT_CLIENT", 0, 0..1_000_000)
+      @timeout_ms = integer("REQUEST_TIMEOUT_MS", 15_000, 100..120_000)
+      @idempotency_ttl = integer("IDEMPOTENCY_TTL", 0, 0..86_400)
+      @docs_enabled = boolean("DOCS_ENABLED", environment == "development")
+      @metrics_token = @env["METRICS_TOKEN"].to_s
+      required("METRICS_TOKEN", minimum: 32) unless @metrics_token.empty?
+      @hello_cron = @env.fetch("HELLO_CRON", "0 * * * * *")
       @app_name = @env.fetch("APP_NAME", "rack-api")
       @log_level = @env.fetch("LOG_LEVEL", "INFO").upcase
       unless %w[DEBUG INFO WARN ERROR FATAL].include?(@log_level)
@@ -40,7 +49,7 @@ module RackApi
       rescue URI::InvalidURIError
         raise ArgumentError, "REDIS_URL must be a valid redis:// or rediss:// URL", cause: nil
       end
-      @redis_options = { url: redis_url, db: integer("REDIS_DB", 1, 0..15), network_timeout: 2, pool_timeout: 2 }.freeze
+      @redis_options = { url: redis_url, db: integer("REDIS_DB", 1, 0..15), network_timeout: integer("REDIS_NETWORK_TIMEOUT", 2, 1..60), pool_timeout: integer("REDIS_POOL_TIMEOUT", 2, 1..60) }.freeze
     end
 
     def production?
@@ -71,8 +80,15 @@ module RackApi
       required("SIDEKIQ_WEB_SESSION_SECRET", minimum: 64)
     end
 
+    def client_for(key)
+      digest = Digest::SHA256.digest(key)
+      found = nil
+      @clients.each { |hash, id| found = id if Rack::Utils.secure_compare(hash, digest) }
+      found
+    end
+
     def validate_http!
-      api_key
+      @clients = clients
       if sidekiq_web_enabled?
         sidekiq_web_username
         sidekiq_web_password
@@ -82,6 +98,32 @@ module RackApi
     end
 
     private
+
+    def clients
+      keys = JSON.parse(@env.fetch("CLIENT_API_KEYS", "{}"))
+      raise ArgumentError, "Invalid CLIENT_API_KEYS" unless keys.is_a?(Hash)
+
+      if keys.empty? || !@env["CLIENT_API_KEY"].to_s.empty?
+        raise ArgumentError, "Reserved default client" if keys.key?("default")
+
+        keys["default"] = [api_key]
+      end
+      keys.each_with_object({}) do |(client, values), hashes|
+        unless client.match?(/\A[a-zA-Z0-9_-]{1,64}\z/) && values.is_a?(Array) && !values.empty?
+          raise ArgumentError, "Invalid CLIENT_API_KEYS"
+        end
+        values.each do |value|
+          raise ArgumentError, "Invalid CLIENT_API_KEYS" unless value.is_a?(String) && value.strip.length >= 32
+
+          digest = Digest::SHA256.digest(value)
+          raise ArgumentError, "Duplicate API key" if hashes.key?(digest)
+
+          hashes[digest] = client
+        end
+      end.freeze
+    rescue JSON::ParserError
+      raise ArgumentError, "Invalid CLIENT_API_KEYS", cause: nil
+    end
 
     def required(name, minimum: 1)
       value = @env[name]

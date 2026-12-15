@@ -2,6 +2,12 @@
 
 module RackApi
   module Errors
+    class << self
+      def payload(errors, request_id)
+        { errors: errors, request_id: request_id }
+      end
+    end
+
     class RequestError < StandardError
       attr_reader :status, :code
 

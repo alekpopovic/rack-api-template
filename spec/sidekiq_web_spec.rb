@@ -24,13 +24,13 @@ RSpec.describe("Sidekiq dashboard", :http) do
   end
 
   it "protects dashboard assets" do
-    get "/sidekiq/stylesheets/style.css"
+    get "/sidekiq/stylesheets/application.css"
     expect(last_response.status).to(eq(401))
   end
 
   it "serves assets after authentication" do
     basic_authorize "dashboard-user", "dashboard-password"
-    get "/sidekiq/stylesheets/style.css"
+    get "/sidekiq/stylesheets/application.css"
     expect(last_response.status).to(eq(200))
     expect(last_response.content_type).to(include("text/css"))
   end

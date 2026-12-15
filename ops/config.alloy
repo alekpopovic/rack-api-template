@@ -1,0 +1,26 @@
+prometheus.scrape "api" {
+  targets = [{"__address__" = "api:" + sys.env("PORT")}]
+  scrape_interval = "15s"
+  authorization {
+    type = "Bearer"
+    credentials = sys.env("METRICS_TOKEN")
+  }
+  forward_to = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}
+
+loki.source.file "api" {
+  targets = [{"__path__" = "/logs/compose.log", "job" = "rack-api"}]
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

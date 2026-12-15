@@ -13,6 +13,6 @@ module HandleHttpErrors
     errors = error.errors.flat_map do |field, messages|
       messages.map { |message| { code: "VALIDATION_ERROR", field: field.to_s, message: message } }
     end
-    render(json: { errors: errors, request_id: request.request_id }, status: :unprocessable_entity)
+    render_error(errors, status: :unprocessable_entity)
   end
 end

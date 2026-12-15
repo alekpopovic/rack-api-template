@@ -2,6 +2,8 @@ ARG RUBY_VERSION=4.0.5
 FROM ruby:${RUBY_VERSION}-slim AS base
 
 WORKDIR /rack
+ARG BUNDLE_WITH=""
+ENV BUNDLE_WITH=${BUNDLE_WITH}
 ENV RACK_ENV="production" \
     BUNDLE_DEPLOYMENT="1" \
     BUNDLE_PATH="/usr/local/bundle" \

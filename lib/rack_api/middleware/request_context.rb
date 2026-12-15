@@ -6,8 +6,9 @@ module RackApi
       FILTERED_PARAMETERS = [:password, :password_confirmation, :token, :secret, :api_key, :authorization].freeze
 
       def initialize(app, settings:, logger:)
-        @app = app
+        @app = ErrorHandler.new(app)
         @settings = settings
+        @metrics = Metrics.new(settings)
         @logger = logger
       end
 
@@ -21,35 +22,24 @@ module RackApi
         env["rack.logger"] = @logger
         env["rack_api.settings"] = @settings
 
-        status, headers, body = dispatch(env, request_id)
+        env["rack_api.deadline"] = started + @settings.timeout_ms.fdiv(1000)
+        status, headers, body = Sidekiq::Context.with(request_id: request_id) do
+          Telemetry.trace("http", { "traceparent" => env["HTTP_TRACEPARENT"] }.compact) { @app.call(env) }
+        end
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        @metrics.observe(status, elapsed) unless %w[/health /health/live /health/ready /metrics /metrics/].include?(env["PATH_INFO"])
+        if %w[POST PUT PATCH DELETE].include?(env["REQUEST_METHOD"])
+          @logger.info(event: "audit", client: env["rack_api.client"], action: env.dig("action_dispatch.request.path_parameters", :action),
+            method: env["REQUEST_METHOD"], request_id: request_id, status: status)
+        end
         headers = headers.merge("x-request-id" => request_id, "x-content-type-options" => "nosniff")
-        headers["cache-control"] = "no-store" if headers["content-type"].to_s.start_with?("application/json")
+        headers["referrer-policy"] = "no-referrer"
+        headers["x-frame-options"] = "DENY"
+        headers["cache-control"] ||= "no-store" if headers["content-type"].to_s.start_with?("application/json")
         @logger.info(event: "http_request", request_id: request_id, method: env["REQUEST_METHOD"],
           path: env["PATH_INFO"].to_s.encode("UTF-8", invalid: :replace, undef: :replace)[0, 512],
           status: status, duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2))
         [status, headers, body]
-      end
-
-      private
-
-      def dispatch(env, request_id)
-        @app.call(env)
-      rescue Errors::RequestError => error
-        error_response(error.status, error.code, error.message, request_id)
-      rescue ActionController::BadRequest, ActionDispatch::Http::Parameters::ParseError,
-        Rack::QueryParser::ParameterTypeError, Rack::QueryParser::InvalidParameterError
-        error_response(400, "BAD_REQUEST_ERROR", "Invalid request", request_id)
-      rescue StandardError => error
-        # Exception messages may contain passwords or request bodies. Record the
-        # class and source locations, and correlate using the request ID instead.
-        @logger.error(event: "http_error", request_id: request_id, error_class: error.class.name,
-          backtrace: error.backtrace&.first(10))
-        error_response(500, "INTERNAL_SERVER_ERROR", "Internal server error", request_id)
-      end
-
-      def error_response(status, code, message, request_id)
-        [status, { "content-type" => "application/json", "cache-control" => "no-store" },
-          [JSON.generate(errors: [{ code: code, message: message }], request_id: request_id)]]
       end
     end
   end

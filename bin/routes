@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+ENV["RACK_ENV"] ||= "test"
+require_relative "../config/boot"
+RackApi::Router.build.routes.each do |route|
+  puts "%-6s %-40s %s#%s" % [route.verb, route.path.spec, route.defaults[:controller], route.defaults[:action]]
+end

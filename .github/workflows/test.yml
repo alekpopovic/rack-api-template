@@ -12,6 +12,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      BUNDLE_WITH: integrations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
@@ -22,10 +24,16 @@ jobs:
       - name: Lint
         run: bundle exec rubocop
       - name: Unit and request tests
-        run: bundle exec rspec
+        run: make coverage
+      - name: Benchmark YJIT and validate latency budget
+        run: make benchmark
+      - name: Check Compose configuration
+        run: ./bin/setup --env-only && docker compose -f compose.yaml -f ops/compose.yaml config --no-env-resolution --quiet
       - name: Audit dependencies
         run: bundle exec bundle-audit check --update
       - name: Build production image
         run: docker build --pull --build-arg RUBY_VERSION="$(cat .ruby-version)" -t rack-api:test .
       - name: Production API, Redis and Sidekiq integration
         run: bundle exec ./bin/smoke-image rack-api:test
+      - name: Load test the isolated image
+        run: ./bin/load-image rack-api:test

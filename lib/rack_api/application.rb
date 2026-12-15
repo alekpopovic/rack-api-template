@@ -7,30 +7,24 @@ module RackApi
     class << self
       def build(settings: RackApi.settings, logger: RackApi.logger)
         settings.validate_http!
-        router = ActionDispatch::Routing::RouteSet.new
-        router.draw do
-          get "health", to: "health#live"
-          get "health/live", to: "health#live"
-          get "health/ready", to: "health#ready"
-          get "examples", to: "examples#show"
-          post "examples/validate", to: "examples#validate"
-          root to: "application#not_found"
-          match "*unmatched", to: "application#not_found", via: :all
-        end
-
+        router = Router.build
         dashboard = Dashboard.build(settings) if settings.sidekiq_web_enabled?
         Rack::Builder.new do
           use(Rack::Head)
           use(Middleware::RequestContext, settings: settings, logger: logger)
+          map("/metrics") { run(Metrics.new(settings)) } unless settings.metrics_token.empty?
           map("/sidekiq") { run(dashboard) } if dashboard
           map("/") do
             use(Rack::Cors) do
               allow do
                 origins(*settings.cors_origins)
-                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID"],
-                  expose: ["X-Request-ID"], methods: [:get, :post, :options, :head])
+                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization"],
+                  expose: ["X-Request-ID", "Retry-After", "Idempotency-Replayed"], methods: [:get, :post, :options, :head])
               end
             end
+            use(Middleware::ErrorHandler)
+            use(Middleware::Traffic)
+            use(Documentation) if settings.docs_enabled
             use(Middleware::JsonBody, max_bytes: settings.max_request_bytes)
             run(router)
           end

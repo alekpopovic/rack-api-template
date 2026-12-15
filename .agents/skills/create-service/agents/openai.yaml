@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Service"
+  short_description: "Implement domain services with dry-validation"

@@ -8,7 +8,18 @@ Sidekiq.configure_server do |config|
   config[:timeout] = RackApi.settings.sidekiq_timeout
   config.redis = RackApi.settings.redis_options
   config.logger = RackApi.logger
-  unless RackApi.settings.example_jobs_enabled?
+  config.client_middleware { |chain| chain.add(RackApi::Instrumentation::Jobs::Client) }
+  config.server_middleware { |chain| chain.add(RackApi::Instrumentation::Jobs::Server) }
+  config.error_handlers << lambda do |error, context, _config|
+    RackApi::Telemetry.report(error, context.dig(:job, "request_id"))
+  end
+  config.death_handlers << lambda do |job, error|
+    RackApi.logger.error(event: "job_dead", jid: job["jid"], request_id: job["request_id"], error_class: error.class.name)
+  end
+  if RackApi.settings.example_jobs_enabled?
+    entry = config[:scheduler]&.dig(:schedule, "hello_world")
+    entry["cron"] = RackApi.settings.hello_cron if entry
+  else
     config[:scheduler]&.fetch(:schedule, {})&.delete("hello_world")
   end
 end

@@ -30,7 +30,7 @@ module RackApi
   end
 
   @loader = Zeitwerk::Loader.new
-  %w[lib api/controllers api/concerns contracts services jobs].each do |directory|
+  %w[lib api/controllers api/concerns api/policies api/serializers contracts services jobs].each do |directory|
     @loader.push_dir(File.join(ROOT, directory))
   end
   @loader.setup
@@ -42,8 +42,10 @@ module RackApi
   # RequestContext emits one correlated event with the final HTTP status.
   ActionController::LogSubscriber.detach_from(:action_controller)
 
+  Telemetry.setup
   Sidekiq.configure_client do |config|
-    config.redis = @settings.redis_options
+    config.redis = @settings.redis_options.merge(size: @settings.max_threads + 2)
+    config.client_middleware { |chain| chain.add(Instrumentation::Jobs::Client) }
     config.logger = @logger
   end
 

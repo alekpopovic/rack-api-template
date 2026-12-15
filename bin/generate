@@ -1,0 +1,106 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "yaml"
+require "json"
+require "active_support/inflector"
+
+Dir.chdir(File.expand_path("..", __dir__))
+kind, name = ARGV
+unless ARGV.size == 2 && %w[endpoint service job contract].include?(kind) &&
+    name.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
+  abort "Usage: bin/generate endpoint users | service users/create | job send_email | contract create_user"
+end
+
+klass = ActiveSupport::Inflector.camelize(name)
+files = {}
+contract = <<~RUBY
+  class #{klass}Contract < Dry::Validation::Contract
+    json do
+      config.validate_keys = true
+      required(:name).filled(:string, max_size?: 100)
+    end
+  end
+RUBY
+case kind
+when "endpoint"
+  files["contracts/#{name}_contract.rb"] = contract
+  files["services/#{name}/validate.rb"] = <<~RUBY
+    class #{klass}::Validate < ApplicationService
+      def call(input)
+        result = #{klass}Contract.new.call(input)
+        raise RackApi::Errors::ValidationError, result.errors.to_h if result.failure?
+
+        { name: result[:name] }
+      end
+    end
+  RUBY
+  files["api/controllers/v1/#{name}_controller.rb"] = <<~RUBY
+    module V1
+      class #{klass}Controller < ApplicationController
+        def validate
+          render_success(::#{klass}::Validate.call(request.request_parameters))
+        end
+      end
+    end
+  RUBY
+  path = "/api/v1/#{name}/validate"
+  files["spec/requests/#{name}_spec.rb"] = <<~RUBY
+    RSpec.describe("#{klass} validation", :http) do
+      it "checks the key and validates the request" do
+        header "Content-Type", "application/json"
+        post "#{path}", "{}"
+        expect(last_response.status).to(eq(401))
+        authorize_api
+        post "#{path}", "{}"
+        expect(last_response.status).to(eq(422))
+        post "#{path}", JSON.generate(name: "example")
+        expect(json_body["data"]).to(eq("name" => "example"))
+      end
+    end
+  RUBY
+  routes = File.read("config/routes.rb")
+  marker = "    # Generated routes"
+  abort "Missing routes marker" unless routes.include?(marker)
+  routes.sub!(marker, "    post \"#{name}/validate\", to: \"#{name}#validate\"\n#{marker}")
+  doc = YAML.safe_load_file("docs/openapi.yaml")
+  abort "Path already documented" if doc["paths"].key?(path)
+  operation = doc["paths"].fetch("/api/v1/examples/validate").fetch("post").dup
+  schema = {"type"=>"object", "required"=>["name"], "additionalProperties"=>false,
+    "properties"=>{"name"=>{"type"=>"string", "minLength"=>1, "maxLength"=>100}}}
+  operation["summary"] = "Validate #{name}"
+  operation["requestBody"] = {"required"=>true,"content"=>{"application/json"=>{"schema"=>schema}}}
+  result = {"type"=>"object","required"=>%w[data meta],"properties"=>{"data"=>schema,"meta"=>{"type"=>"object"}}}
+  operation["responses"] = operation["responses"].merge("200"=>{"description"=>"Success",
+    "content"=>{"application/json"=>{"schema"=>result}}})
+  doc["paths"][path] = {"post"=>operation}
+when "job"
+  files["jobs/#{name}_job.rb"] = <<~RUBY
+    class #{klass}Job < ApplicationJob
+      def perform(event_id)
+        once(event_id) { logger.info(event: "#{name}", jid: jid) }
+      end
+    end
+  RUBY
+when "service"
+  files["services/#{name}.rb"] = <<~RUBY
+    class #{klass} < ApplicationService
+      def call(input)
+        input
+      end
+    end
+  RUBY
+when "contract"
+  files["contracts/#{name}_contract.rb"] = contract
+end
+files.each_key { |file| abort "Already exists: #{file}" if File.exist?(file) }
+files.each do |file, source|
+  FileUtils.mkdir_p(File.dirname(file))
+  File.write(file, "# frozen_string_literal: true\n\n#{source}", mode: "wx")
+  puts file
+end
+if doc
+  File.write("config/routes.rb", routes)
+  File.write("docs/openapi.yaml", YAML.dump(JSON.parse(JSON.generate(doc))))
+end

@@ -11,7 +11,7 @@ gem "rack-cors"
 gem "rack-session"
 gem "cgi"
 gem "actionpack"
-gem "puma", "~> 8.0"
+gem "puma", "~> 8.0.4"
 gem "dry-validation"
 gem "sidekiq"
 # Sidekiq 8.0.3 uses the positional timeout API removed in connection_pool 3.
@@ -23,10 +23,11 @@ group :development do
   gem "rb-fsevent"
   gem "rerun"
   gem "dotenv"
+  gem "stackprof", require: false
 end
 
 group :development, :test do
-  gem "debug", platforms: [:mri, :mingw, :x64_mingw]
+  gem "debug", platforms: [:mri, :windows]
   gem "faker"
   gem "rubocop-shopify", require: false
   gem "bundler-audit", require: false
@@ -36,4 +37,20 @@ group :test do
   gem "factory_bot"
   gem "rspec"
   gem "rack-test"
+  gem "simplecov", require: false
+  gem "json_schemer", require: false
+end
+
+group :integrations, optional: true do
+  gem "sequel"
+  gem "pg"
+  gem "jwt"
+  gem "pundit"
+  gem "aws-sdk-s3"
+  gem "mail"
+  gem "faraday"
+  gem "flipper"
+  gem "sentry-ruby"
+  gem "opentelemetry-sdk"
+  gem "opentelemetry-exporter-otlp"
 end
