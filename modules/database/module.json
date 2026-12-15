@@ -1,0 +1,9 @@
+{
+  "requires": [],
+  "settings": {
+    "RECORDS_ENABLED": "true"
+  },
+  "credentials": [
+    "DATABASE_URL"
+  ]
+}

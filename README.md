@@ -375,3 +375,6 @@ For new records databases, set ENCRYPTED_FIELDS to comma-separated top-level pay
 
 ### Guided setup and upgrades
 Run make site and open tmp/site/index.html for local search and the interactive quickstart. See [application upgrades](docs/upgrades.md) for three-way patch checks, deployment ordering, plugins and executable examples.
+
+### Optional modules
+Run `bin/module list`, `bin/module install jobs`, `bin/module doctor` or `bin/module disable jobs`. The installation profile in config/modules.json selects features and dependencies at boot. Module switches override matching environment settings. Disabling a profile restores the environment defaults and leaves data intact. Keep credentials outside the profile. Database features share the ordered migration history and the integrations bundle. See modules/*/README.md.

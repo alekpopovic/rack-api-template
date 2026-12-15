@@ -35,7 +35,7 @@ module RackApi
   end
   @loader.setup
 
-  @settings = Settings.new(ENV)
+  @settings = Settings.new(Modules.new.environment(ENV))
   @logger = Logging.build(@settings)
   ActionController::Base.logger = @logger
   ActionController::API.logger = @logger

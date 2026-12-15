@@ -1,0 +1,9 @@
+{
+  "requires": [
+    "notifications"
+  ],
+  "settings": {
+    "REALTIME_ENABLED": "true"
+  },
+  "credentials": []
+}

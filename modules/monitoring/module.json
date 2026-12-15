@@ -1,0 +1,9 @@
+{
+  "requires": [],
+  "settings": {
+    "MONITORING_ENABLED": "true"
+  },
+  "credentials": [
+    "METRICS_TOKEN"
+  ]
+}

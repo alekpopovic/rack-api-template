@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require "fileutils"
+
+RSpec.describe(RackApi::Modules) do
+  it "installs dependencies, preserves settings and protects active dependencies" do
+    Dir.mktmpdir do |root|
+      FileUtils.cp_r("modules", root)
+      Dir.mkdir("#{root}/config")
+      registry = described_class.new(root)
+      registry.catalog.each_key { |name| expect(registry.resolve(name)).to(include(name)) }
+      registry.change("jobs", install: true)
+      expect(described_class.new(root).environment({})).to(include("JOBS_ENABLED" => "true", "RECORDS_ENABLED" => "true"))
+      expect(registry.missing({})).to(eq(["DATABASE_URL"]))
+      expect { registry.change("database", install: false) }.to(raise_error(ArgumentError))
+      registry.change("jobs", install: false)
+      expect(registry.enabled).to(eq(["database"]))
+    end
+  end
+end

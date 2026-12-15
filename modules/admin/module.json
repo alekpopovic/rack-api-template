@@ -1,0 +1,11 @@
+{
+  "requires": [],
+  "settings": {
+    "ADMIN_ENABLED": "true"
+  },
+  "credentials": [
+    "ADMIN_USERNAME",
+    "ADMIN_PASSWORD",
+    "ADMIN_SESSION_SECRET"
+  ]
+}

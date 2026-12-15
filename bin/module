@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require_relative "../lib/rack_api/modules"
+modules = RackApi::Modules.new
+command, name = ARGV
+case command
+when "install", "disable"
+  modules.change(name, install: command == "install")
+  puts "Restart the API and workers to load config/modules.json"
+when "list"
+  modules.catalog.each_key { |id| puts "#{id} #{modules.enabled.include?(id) ? 'enabled' : 'available'}" }
+when "doctor"
+  require "dotenv" if File.file?(".env")
+  Dotenv.load if defined?(Dotenv)
+  missing = modules.missing(ENV)
+  abort "Missing settings #{missing.join(', ')}" unless missing.empty?
+  puts "Module settings available"
+else
+  abort "Usage: bin/module list|doctor|install NAME|disable NAME"
+end

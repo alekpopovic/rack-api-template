@@ -1,0 +1,12 @@
+{
+  "requires": [
+    "database"
+  ],
+  "settings": {
+    "OUTBOX_ENABLED": "true"
+  },
+  "credentials": [
+    "WEBHOOK_URL",
+    "WEBHOOK_SECRET"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "requires": [
+    "database"
+  ],
+  "settings": {
+    "JOBS_ENABLED": "true"
+  },
+  "credentials": []
+}

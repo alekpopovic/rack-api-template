@@ -1,0 +1,10 @@
+{
+  "requires": [],
+  "settings": {
+    "JWT_ENABLED": "true"
+  },
+  "credentials": [
+    "OIDC_ISSUER",
+    "OIDC_AUDIENCE"
+  ]
+}

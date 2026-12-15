@@ -1,0 +1,9 @@
+{
+  "requires": [],
+  "settings": {
+    "STORAGE_ENABLED": "true"
+  },
+  "credentials": [
+    "S3_BUCKET"
+  ]
+}

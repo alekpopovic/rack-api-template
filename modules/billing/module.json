@@ -1,0 +1,12 @@
+{
+  "requires": [
+    "database"
+  ],
+  "settings": {
+    "BILLING_ENABLED": "true"
+  },
+  "credentials": [
+    "STRIPE_API_KEY",
+    "STRIPE_WEBHOOK_SECRET"
+  ]
+}
