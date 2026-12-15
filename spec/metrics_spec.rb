@@ -15,7 +15,10 @@ RSpec.describe(RackApi::Metrics, :http) do
     get "/metrics"
     expect(last_response.status).to(eq(401))
     header "Authorization", "Bearer #{settings.metrics_token}"
+    allow(redis).to(receive(:call).with("HGETALL", "rack-api:http_metrics")
+      .and_return({ "examples#show:count" => "1", "examples#show:queries" => "2" }))
     get "/metrics"
+    expect(last_response.body).to(include("rack_active_requests 0", 'rack_sql_queries_total{route="examples#show"} 2'))
     expect(last_response.body).to(include("sidekiq_dead 2", "rack_http_duration_seconds_bucket"))
   end
 end

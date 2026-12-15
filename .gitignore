@@ -16,3 +16,5 @@
 .env.*
 !.env.example
 .rspec_status
+
+/.mutant/

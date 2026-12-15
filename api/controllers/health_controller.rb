@@ -8,9 +8,22 @@ class HealthController < ApplicationController
   end
 
   def ready
+    checks = { redis: redis_status }
+    settings = request.get_header("rack_api.settings")
+    if settings.records_enabled || settings.outbox_enabled || settings.retention_days.positive?
+      postgres = RackApi::Database.available?
+      response.set_header("X-Postgres-Status", postgres ? "ok" : "unavailable")
+    end
+    healthy = checks.values.all?("ok") && postgres != false
+    render(json: { status: healthy ? "ok" : "unavailable", checks: checks }, status: healthy ? 200 : 503)
+  end
+
+  private
+
+  def redis_status
     Sidekiq.redis { |redis| redis.call("PING") }
-    render(json: { status: "ok", checks: { redis: "ok" } })
+    "ok"
   rescue RedisClient::Error, ConnectionPool::TimeoutError
-    render(json: { status: "unavailable", checks: { redis: "unavailable" } }, status: :service_unavailable)
+    "unavailable"
   end
 end

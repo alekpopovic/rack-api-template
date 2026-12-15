@@ -5,6 +5,8 @@ require "openssl"
 module RackApi
   module Integrations
     class Webhook
+      BREAKER = CircuitBreaker.new
+
       def initialize(url: ENV.fetch("WEBHOOK_URL"), secret: ENV.fetch("WEBHOOK_SECRET"))
         require "faraday"
         uri = URI.parse(url)
@@ -16,6 +18,12 @@ module RackApi
       end
 
       def deliver(event_id, data)
+        BREAKER.call { post(event_id, data) }
+      end
+
+      private
+
+      def post(event_id, data)
         body = JSON.generate(id: event_id, data: data)
         timestamp = Time.now.to_i.to_s
         signature = OpenSSL::HMAC.hexdigest("SHA256", @secret, "#{timestamp}.#{body}")

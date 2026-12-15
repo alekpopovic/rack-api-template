@@ -30,6 +30,7 @@ services:
     volumes:
       - ./ops/sources.yml:/etc/grafana/provisioning/datasources/sources.yml:ro
       - ./ops/dashboards.yml:/etc/grafana/provisioning/dashboards/default.yml:ro
+      - ./ops/alerts.yml:/etc/grafana/provisioning/alerting/rack.yml:ro
       - ./ops/dashboard.json:/var/lib/grafana/dashboards/api.json:ro
     depends_on: [prometheus, loki]
   proxy:

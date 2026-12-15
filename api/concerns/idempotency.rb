@@ -48,15 +48,16 @@ module Idempotency
     end
     return unless response.successful? && response.media_type == "application/json"
 
-    result = JSON.generate([fingerprint, response.status, JSON.parse(response.body)])
+    result = JSON.generate([fingerprint, response.status, JSON.parse(response.body), response.get_header("ETag")])
     store.redis("EVAL", COMPLETE, 1, key, owner, result, ttl)
   end
 
   def replay(previous, fingerprint)
     if previous.start_with?("[")
-      digest, status, body = JSON.parse(previous)
+      digest, status, body, etag = JSON.parse(previous)
       if digest == fingerprint
         response.set_header("Idempotency-Replayed", "true")
+        response.set_header("ETag", etag) if etag
         body["meta"]["request_id"] = request.request_id if body.is_a?(Hash) && body["meta"].is_a?(Hash)
         return render(json: body, status: status)
       end

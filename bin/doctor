@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+ENV["LOG_LEVEL"] = "ERROR"
+require_relative "../config/boot"
+checks = {
+  "Ruby" => -> { RUBY_VERSION == File.read(".ruby-version").strip },
+  "HTTP configuration" => -> { RackApi.settings.validate_http! },
+  "Redis" => -> { Sidekiq.redis { |redis| redis.call("PING") == "PONG" } },
+}
+checks["PostgreSQL"] = -> { RackApi::Database.available? } if ENV["DATABASE_URL"].to_s != ""
+results = checks.map do |label, check|
+  begin
+    ok = check.call
+  rescue StandardError, LoadError
+    ok = false
+  end
+  puts "#{label} #{ok ? 'OK' : 'unavailable'}"
+  ok
+end
+exit(results.all?)

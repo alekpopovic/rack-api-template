@@ -51,11 +51,14 @@ configuration as the API. `make help` lists the other commands.
 | Method | Path | Authentication | Behavior |
 | --- | --- | --- | --- |
 | GET / HEAD | `/health` or `/health/live` | Public | Process liveness; does not contact Redis. |
-| GET / HEAD | `/health/ready` | Public | Checks Redis with a bounded timeout; returns 503 if unavailable. |
+| GET / HEAD | `/health/ready` | Public | Checks Redis and optional PostgreSQL. Returns 503 on failure. |
 | GET | `/examples` | `Api-Key` | Example JSON response. |
 | POST | `/examples/validate` | `Api-Key` | Validates an email/password payload; returns only email and `valid`. |
 | GET | `/api/v1/examples` | `Api-Key` | Example collection with `page` and `per_page` parameters. |
 | POST | `/api/v1/examples/validate` | `Api-Key` | Wraps the result in `data` and `meta.request_id`. |
+| GET / POST | `/api/v1/records` | `Api-Key` | List or create tenant records when enabled. |
+| GET / PUT / PATCH / DELETE | `/api/v1/records/{id}` | `Api-Key` | Read, replace, merge or soft delete by external ID. |
+| POST | `/api/v1/records/bulk/create`, `/api/v1/records/bulk/update` | `Api-Key` | Atomic batches of up to 100 items. |
 | GET | `/docs`, `/openapi.json` | Public when enabled | Swagger UI and the [OpenAPI specification](docs/openapi.yaml). |
 | GET | `/metrics` | Bearer token | Optional Prometheus endpoint. |
 | GET / POST | `/sidekiq` | HTTP Basic | Optional dashboard, including Recurring Jobs. |
@@ -208,3 +211,44 @@ pinned to commit SHAs. Dependabot proposes weekly gem, Docker and action updates
 Older images built before the `.dockerignore` correction may contain `.env` and
 Git history. Replace those images; rotate embedded secrets if an old image was
 shared. Rebuilding does not remove older images from a registry or Docker cache.
+
+## Optional PostgreSQL API
+
+Install with `make integrations` and export `BUNDLE_WITH=integrations` before
+starting the API or worker. Configure `DATABASE_URL` with a PostgreSQL URL.
+Run `make db-create` if the database does not yet exist, then `make db-migrate`.
+Set `RECORDS_ENABLED=true` and restart the API. The authenticated client ID
+selects the tenant. Clients sharing the legacy key share the default tenant.
+
+```sh
+curl -i http://localhost:3000/api/v1/records \
+  -H "Api-Key: $CLIENT_API_KEY" -H 'Content-Type: application/json' \
+  --data '{"external_id":"product_1","payload":{"name":"Keyboard"}}'
+```
+
+Save the returned ETag for `If-Match` on updates and deletes. For additional
+resources run `bundle exec bin/generate resource products`, review the files
+and run `make db-migrate`. The [operating guide](docs/operations.md#record-lifecycle)
+covers pagination, batches, rollback and webhook recovery.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Unset | PostgreSQL connection for enabled database features. |
+| `RECORDS_ENABLED` | false | Enables records and generated resources. |
+| `OUTBOX_ENABLED` | false | Persist record events and schedule delivery. Set `WEBHOOK_URL` and `WEBHOOK_SECRET` on API and workers. |
+| `RETENTION_DAYS` | 0 | Zero disables cleanup. Values from 1 to 3650 permanently purge old soft deletes and delivered events. |
+| `V1_DEPRECATION`, `V1_SUNSET` | Unset | Pair of ISO 8601 timestamps with offsets for Deprecation and Sunset response headers. |
+| `TEST_DATABASE_URL` | Unset | Export a dedicated PostgreSQL test URL to use temporary schemas instead of a disposable Docker container. |
+| `CONFIRM_RESET` | Unset | Must equal the development or test database name for `make db-reset`. |
+| `MUTANT_USAGE` | Unset | Export for `make mutation`. This open source project uses `opensource`. Set the GitHub Actions variable to enable the CI step. |
+
+Run `make doctor` for local checks, `make test-integration` for adapters and
+`make test-performance` for benchmarks and k6 against a previously built image.
+The extended suite needs the integrations bundle and Docker or `TEST_DATABASE_URL`.
+Use `make breaking BASE_REF=origin/main` with Go installed to compare API contracts.
+Use `make changelog` for release notes and `bin/release-info --tag` for the
+suggested image version. The manual publish workflow appends a short commit hash unless an explicit tag is supplied.
+
+## License
+
+This project is released under the [MIT License](LICENSE).

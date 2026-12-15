@@ -5,10 +5,10 @@ module RackApi
     class RequestContext
       FILTERED_PARAMETERS = [:password, :password_confirmation, :token, :secret, :api_key, :authorization].freeze
 
-      def initialize(app, settings:, logger:)
+      def initialize(app, settings:, logger:, metrics: Metrics.new(settings))
         @app = ErrorHandler.new(app)
         @settings = settings
-        @metrics = Metrics.new(settings)
+        @metrics = metrics
         @logger = logger
       end
 
@@ -23,11 +23,19 @@ module RackApi
         env["rack_api.settings"] = @settings
 
         env["rack_api.deadline"] = started + @settings.timeout_ms.fdiv(1000)
-        status, headers, body = Sidekiq::Context.with(request_id: request_id) do
-          Telemetry.trace("http", { "traceparent" => env["HTTP_TRACEPARENT"] }.compact) { @app.call(env) }
+        previous = Thread.current[:rack_sql]
+        Thread.current[:rack_sql] = 0
+        status, headers, body = @metrics.track do
+          Sidekiq::Context.with(request_id: request_id) do
+            Telemetry.trace("http", { "traceparent" => env["HTTP_TRACEPARENT"] }.compact) { @app.call(env) }
+          end
         end
+        if @settings.deprecation && env["PATH_INFO"].start_with?("/api/v1/")
+          headers = headers.merge("deprecation" => @settings.deprecation, "sunset" => @settings.sunset)
+        end
+        route = env["action_dispatch.request.path_parameters"] || {}
         elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-        @metrics.observe(status, elapsed) unless %w[/health /health/live /health/ready /metrics /metrics/].include?(env["PATH_INFO"])
+        @metrics.observe(status, elapsed, "#{route[:controller]}##{route[:action]}", Thread.current[:rack_sql]) unless %w[/health /health/live /health/ready /metrics /metrics/].include?(env["PATH_INFO"])
         if %w[POST PUT PATCH DELETE].include?(env["REQUEST_METHOD"])
           @logger.info(event: "audit", client: env["rack_api.client"], action: env.dig("action_dispatch.request.path_parameters", :action),
             method: env["REQUEST_METHOD"], request_id: request_id, status: status)
@@ -38,8 +46,10 @@ module RackApi
         headers["cache-control"] ||= "no-store" if headers["content-type"].to_s.start_with?("application/json")
         @logger.info(event: "http_request", request_id: request_id, method: env["REQUEST_METHOD"],
           path: env["PATH_INFO"].to_s.encode("UTF-8", invalid: :replace, undef: :replace)[0, 512],
-          status: status, duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2))
+          status: status, sql_queries: Thread.current[:rack_sql], duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2))
         [status, headers, body]
+      ensure
+        Thread.current[:rack_sql] = previous
       end
     end
   end

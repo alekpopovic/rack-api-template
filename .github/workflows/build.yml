@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag
-        required: true
+        description: Optional release tag override
+        required: false
         type: string
 permissions:
   contents: read
@@ -19,16 +19,24 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
         with:
           bundler-cache: true
       - name: Validate release tag
         shell: bash
         run: |
+          if [[ -z "$RELEASE_TAG" ]]; then
+            RELEASE_TAG="$(bin/release-info --tag)-${GITHUB_SHA:0:12}"
+            echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          fi
           if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
             echo "Invalid Docker image tag" >&2
             exit 1
           fi
+          export RELEASE_TAG
+          bin/release-info >> "$GITHUB_STEP_SUMMARY"
       - name: Validate application
         run: bundle exec rake
       - name: Audit dependencies

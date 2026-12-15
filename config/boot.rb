@@ -30,7 +30,7 @@ module RackApi
   end
 
   @loader = Zeitwerk::Loader.new
-  %w[lib api/controllers api/concerns api/policies api/serializers contracts services jobs].each do |directory|
+  %w[lib api/controllers api/concerns api/policies api/serializers contracts services jobs repositories].each do |directory|
     @loader.push_dir(File.join(ROOT, directory))
   end
   @loader.setup

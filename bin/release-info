@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+require "open3"
+
+def git(*args)
+  output, status = Open3.capture2("git", *args)
+  abort "Could not read release history" unless status.success?
+  output.strip
+end
+
+tags = git("tag", "--merged", "HEAD", "--list", "v*", "--sort=-version:refname").lines.map(&:strip)
+last = tags.find { |tag| tag.match?(/\Av\d+\.\d+\.\d+\z/) }
+range = last ? "#{last}..HEAD" : "HEAD"
+commits = git("log", "--no-merges", "--format=%s (%h)", range).lines.map(&:strip)
+if last
+  major, minor, patch = last.delete_prefix("v").split(".").map(&:to_i)
+  if git("log", "--format=%B", range).match?(/^(BREAKING CHANGE:|\w+(\(.+?\))?!:)/)
+    version = [major + 1, 0, 0]
+  elsif commits.any? { |line| line.match?(/^feat(\(.+?\))?:/) }
+    version = [major, minor + 1, 0]
+  else
+    version = [major, minor, patch + (commits.empty? ? 0 : 1)]
+  end
+  tag = "v#{version.join('.')}"
+else
+  tag = "v#{YAML.safe_load_file("docs/openapi.yaml").dig("info", "version")}"
+end
+if ARGV == ["--tag"]
+  puts tag
+else
+  puts "## #{ENV.fetch("RELEASE_TAG", tag)}", ""
+  commits.each { |line| puts "- #{line}" }
+end

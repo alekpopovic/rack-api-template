@@ -8,9 +8,9 @@ require "active_support/inflector"
 
 Dir.chdir(File.expand_path("..", __dir__))
 kind, name = ARGV
-unless ARGV.size == 2 && %w[endpoint service job contract].include?(kind) &&
+unless ARGV.size == 2 && %w[endpoint service job contract resource].include?(kind) &&
     name.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
-  abort "Usage: bin/generate endpoint users | service users/create | job send_email | contract create_user"
+  abort "Usage: bin/generate resource products | endpoint users | service users/create | job send_email | contract create_user"
 end
 
 klass = ActiveSupport::Inflector.camelize(name)
@@ -24,6 +24,114 @@ contract = <<~RUBY
   end
 RUBY
 case kind
+when "resource"
+  singular = ActiveSupport::Inflector.singularize(name)
+  model = ActiveSupport::Inflector.camelize(singular)
+  abort "Use a plural resource name" if singular == name || name.length > 32
+  abort "Reserved resource name" if %w[records examples].include?(name) || Object.const_defined?(klass, false)
+  files["repositories/#{singular}_repository.rb"] = <<~RUBY
+    class #{model}Repository < RecordRepository
+      TABLE = :#{name}
+    end
+  RUBY
+  files["api/controllers/v1/#{name}_controller.rb"] = <<~RUBY
+    module V1
+      class #{klass}Controller < RecordsController
+        REPOSITORY = #{model}Repository
+        POLICY = #{model}Policy
+        SERIALIZER = #{model}Serializer
+        SERVICES = ::#{klass}
+      end
+    end
+  RUBY
+  %w[policy serializer].each do |type|
+    dir = ActiveSupport::Inflector.pluralize(type)
+    parent = type == "policy" ? "ResourcePolicy" : "RecordSerializer"
+    files["api/#{dir}/#{singular}_#{type}.rb"] = "class #{model}#{type.capitalize} < #{parent}\nend\n"
+  end
+  %w[create update delete].each do |action|
+    base = action.capitalize
+    if action != "delete"
+      files["contracts/#{name}/#{action}_contract.rb"] = <<~RUBY
+        module #{klass}
+          class #{base}Contract < Dry::Validation::Contract
+            json(Records::#{base}Contract.schema)
+          end
+        end
+      RUBY
+    end
+    constant = action == "delete" ? "" : "    CONTRACT = #{base}Contract\n"
+    files["services/#{name}/#{action}.rb"] = <<~RUBY
+      module #{klass}
+        class #{base} < Records::#{base}
+      #{constant}  end
+      end
+    RUBY
+  end
+  version = Dir["db/migrations/*.rb"].map { |file| File.basename(file).to_i }.max + 1
+  files[format("db/migrations/%03d_%s.rb", version, name)] = <<~RUBY
+    Sequel.migration do
+      change do
+        create_table(:#{name}) do
+          primary_key :id
+          String :tenant_id, null: false
+          String :external_id, null: false
+          column :payload, :jsonb, null: false
+          column :created_at, :timestamptz, null: false, default: Sequel::CURRENT_TIMESTAMP
+          column :updated_at, :timestamptz, null: false, default: Sequel::CURRENT_TIMESTAMP
+          column :deleted_at, :timestamptz
+          Integer :lock_version, null: false, default: 1
+          unique [:tenant_id, :external_id]
+          index [:tenant_id, :id], where: { deleted_at: nil }
+        end
+      end
+    end
+  RUBY
+  files["spec/requests/#{name}_spec.rb"] = <<~RUBY
+    RSpec.describe("#{klass} API", :http) do
+      it "requires authentication" do
+        get "/api/v1/#{name}"
+        expect(last_response.status).to(eq(401))
+      end
+
+      it "creates a tenant record" do
+        allow(settings).to(receive(:records_enabled).and_return(true))
+        allow(RackApi::Database).to(receive(:pool).and_return(double))
+        repository = instance_double(#{model}Repository)
+        expect(#{model}Repository).to(receive(:new).with(anything, tenant: "default", publish: false).twice.and_return(repository))
+        expect(repository).to(receive(:create).with("example", {}).and_return({ external_id: "example", lock_version: 1 }))
+        authorize_api
+        header "Content-Type", "application/json"
+        post "/api/v1/#{name}", "{}"
+        expect(last_response.status).to(eq(422))
+        post "/api/v1/#{name}", JSON.generate(external_id: "example", payload: {})
+        expect(last_response.status).to(eq(201))
+      end
+    end
+  RUBY
+  files["spec/services/#{name}/create_spec.rb"] = <<~RUBY
+    RSpec.describe(#{klass}::Create) do
+      it "rejects missing payloads" do
+        service = described_class.new(instance_double(#{model}Repository))
+        expect { service.call({}) }.to(raise_error(RackApi::Errors::ValidationError))
+      end
+    end
+  RUBY
+  routes = File.read("config/routes.rb")
+  marker = "    # Generated routes"
+  template = routes[/    resources :records,.*?^    end\n/m]
+  abort "Missing resource template" unless template && routes.include?(marker)
+  routes.sub!(marker, template.sub(":records,", ":#{name},") + marker)
+  registry = "lib/rack_api/resource_tables.rb"
+  tables = File.read(registry)
+  abort "Table already exists" if tables.include?("      :#{name},") || %w[outbox_events delivery_attempts].include?(name)
+  abort "Missing table marker" unless tables.sub!("      :records,", "      :records,\n      :#{name},")
+  doc = YAML.safe_load_file("docs/openapi.yaml")
+  doc["paths"].select { |path, _| path.match?(%r{\A/api/v1/records(/|$)}) }.each do |path, operations|
+    target = path.sub("/records", "/#{name}")
+    abort "Path already documented" if doc["paths"].key?(target)
+    doc["paths"][target] = JSON.parse(JSON.generate(operations))
+  end
 when "endpoint"
   files["contracts/#{name}_contract.rb"] = contract
   files["services/#{name}/validate.rb"] = <<~RUBY
@@ -101,6 +209,7 @@ files.each do |file, source|
   puts file
 end
 if doc
+  File.write(registry, tables) if registry
   File.write("config/routes.rb", routes)
   File.write("docs/openapi.yaml", YAML.dump(JSON.parse(JSON.generate(doc))))
 end

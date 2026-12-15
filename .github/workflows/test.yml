@@ -1,7 +1,7 @@
 name: Test, lint and build
 on:
   push:
-    branches: [development, staging, production]
+    branches: [main, development, staging, production]
   pull_request:
 permissions:
   contents: read
@@ -16,6 +16,16 @@ jobs:
       BUNDLE_WITH: integrations
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check API compatibility
+        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_REF:docs/openapi.yaml" 2>/dev/null; then
+            make breaking
+          fi
       - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
         with:
           bundler-cache: true
@@ -23,8 +33,13 @@ jobs:
         run: bundle exec ./bin/check
       - name: Lint
         run: bundle exec rubocop
-      - name: Unit and request tests
+      - name: Unit, request and isolated PostgreSQL tests
         run: make coverage
+      - name: Mutation testing
+        if: vars.MUTANT_USAGE != ''
+        env:
+          MUTANT_USAGE: ${{ vars.MUTANT_USAGE }}
+        run: make mutation
       - name: Benchmark YJIT and validate latency budget
         run: make benchmark
       - name: Check Compose configuration

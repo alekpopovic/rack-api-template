@@ -1,0 +1,44 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+require "sequel"
+require "sequel/extensions/migration"
+
+url = ENV.fetch("DATABASE_URL")
+command, id = ARGV
+if command == "create"
+  uri = URI(url)
+  name = uri.path.delete_prefix("/")
+  abort "Invalid database name" unless name.match?(/\A[a-zA-Z_][a-zA-Z0-9_]*\z/)
+  uri.path = "/postgres"
+  admin = RackApi::Database.connect(uri.to_s)
+  admin.run("CREATE DATABASE #{admin.literal(Sequel.identifier(name))}") unless admin[:pg_database].first(datname: name)
+  exit
+end
+db = RackApi::Database.connect(url)
+version = db.table_exists?(:schema_info) ? db[:schema_info].get(:version) : 0
+case command
+when "status"
+  puts "Installed migration #{version}"
+  Dir["db/migrations/*.rb"].sort.each { |path| puts "#{File.basename(path).to_i <= version ? 'up' : 'down'} #{path}" }
+when "migrate"
+  RackApi::Database.migrate(db)
+when "rollback"
+  RackApi::Database.migrate(db, target: [version - 1, 0].max)
+when "reset", "seed"
+  abort "Only for development and test databases" if RackApi.settings.production?
+  if command == "reset"
+    abort "Set CONFIRM_RESET to the database name to erase its managed tables" unless ENV.fetch("CONFIRM_RESET", "") == db.get(Sequel.function(:current_database))
+    RackApi::Database.migrate(db, target: 0)
+    RackApi::Database.migrate(db)
+  end
+  RackApi::Integrations::Records.new(db, tenant: "demo").put("example", { name: "Example" })
+when "history"
+  db[:outbox_events].reverse(:created_at).limit(50).select(:id, :state, :attempts, :created_at).each { |row| puts JSON.generate(row) }
+  db[:delivery_attempts].where(event_id: id).order(:id).each { |row| puts JSON.generate(row) } if id
+when "replay"
+  abort "Expected a completed event ID" unless id && Outbox.new(db).replay(id)
+else
+  abort "Choose create, status, migrate, rollback, reset, seed, history or replay"
+end

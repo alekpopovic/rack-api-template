@@ -2,6 +2,7 @@
 
 module RackApi
   class Settings
+    attr_reader :deprecation, :sunset, :records_enabled, :outbox_enabled, :retention_days
     attr_reader :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
     attr_reader :environment, :app_name, :log_level, :port, :min_threads,
       :max_threads, :web_concurrency, :sidekiq_concurrency, :sidekiq_timeout,
@@ -12,6 +13,22 @@ module RackApi
       @environment = @env.fetch("RACK_ENV", "development")
       unless %w[development test production].include?(@environment)
         raise ArgumentError, "RACK_ENV must be development, test, or production"
+      end
+      @records_enabled = boolean("RECORDS_ENABLED", false)
+      @outbox_enabled = boolean("OUTBOX_ENABLED", false)
+      @retention_days = integer("RETENTION_DAYS", 0, 0..3650)
+      required("DATABASE_URL") if @records_enabled || @outbox_enabled || @retention_days.positive?
+      if @outbox_enabled
+        required("WEBHOOK_URL")
+        required("WEBHOOK_SECRET", minimum: 32)
+      end
+      if @env["V1_DEPRECATION"] || @env["V1_SUNSET"]
+        start = Time.iso8601(required("V1_DEPRECATION"))
+        finish = Time.iso8601(required("V1_SUNSET"))
+        raise ArgumentError, "V1_SUNSET must follow V1_DEPRECATION" unless finish > start
+
+        @deprecation = "@#{start.to_i}"
+        @sunset = finish.httpdate
       end
       @ip_limit = integer("RATE_LIMIT_IP", 0, 0..1_000_000)
       @client_limit = integer("RATE_LIMIT_CLIENT", 0, 0..1_000_000)

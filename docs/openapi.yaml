@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rack API
-  version: 1.0.0
+  version: 1.1.0
 security:
 - ApiKey: []
 paths:
@@ -29,16 +29,24 @@ paths:
       security: []
   /health/ready:
     get:
-      summary: Check Redis readiness
+      summary: Check Redis and optional PostgreSQL readiness
       responses:
         '200':
           description: Success
+          headers:
+            X-Postgres-Status:
+              description: Present when PostgreSQL is enabled
+              schema: {enum: [ok, unavailable]}
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ready'
         '503':
-          description: Redis unavailable
+          description: Dependency unavailable
+          headers:
+            X-Postgres-Status:
+              description: Present when PostgreSQL is enabled
+              schema: {enum: [ok, unavailable]}
           content:
             application/json:
               schema:
@@ -216,6 +224,403 @@ paths:
           type: string
           maxLength: 128
         description: Optional when IDEMPOTENCY_TTL is enabled
+  /api/v1/records:
+    get:
+      summary: List records by insertion ID
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      - in: query
+        name: sort
+        required: false
+        schema:
+          enum:
+          - asc
+          - desc
+      - in: query
+        name: external_id
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordList'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+    post:
+      summary: Create a record
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResult'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRecord'
+  /api/v1/records/{id}:
+    get:
+      summary: Read a record
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResult'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+    put:
+      summary: Replace the payload
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResult'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '428':
+          $ref: '#/components/responses/Error428'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceRecord'
+    patch:
+      summary: Merge top-level payload fields
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResult'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '428':
+          $ref: '#/components/responses/Error428'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceRecord'
+    delete:
+      summary: Soft delete a record
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '428':
+          $ref: '#/components/responses/Error428'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/records/bulk/create:
+    post:
+      summary: Create records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordBatch'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBatch'
+  /api/v1/records/bulk/update:
+    post:
+      summary: Replace records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordBatch'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBatch'
 components:
   securitySchemes:
     ApiKey:
@@ -223,6 +628,18 @@ components:
       in: header
       name: Api-Key
   responses:
+    Error412:
+      description: VERSION_CONFLICT
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Failure'
+    Error428:
+      description: VERSION_REQUIRED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Failure'
     Error400:
       description: BAD_REQUEST_ERROR
       content:
@@ -242,7 +659,7 @@ components:
           schema:
             $ref: '#/components/schemas/Failure'
     Error409:
-      description: IDEMPOTENCY_CONFLICT
+      description: IDEMPOTENCY_CONFLICT or RECORD_EXISTS
       content:
         application/json:
           schema:
@@ -290,6 +707,156 @@ components:
           schema:
             $ref: '#/components/schemas/Failure'
   schemas:
+    NewRecord:
+      type: object
+      required:
+      - external_id
+      - payload
+      properties:
+        external_id:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+        payload:
+          type: object
+      additionalProperties: false
+    ReplaceRecord:
+      type: object
+      required:
+      - payload
+      properties:
+        payload:
+          type: object
+      additionalProperties: false
+    Record:
+      type: object
+      required:
+      - external_id
+      - payload
+      - lock_version
+      - created_at
+      - updated_at
+      - deleted_at
+      properties:
+        external_id:
+          type: string
+          pattern: ^[a-zA-Z0-9_-]{1,128}$
+        payload: {}
+        lock_version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+          - 'null'
+          - string
+      additionalProperties: false
+    RecordResult:
+      type: object
+      required:
+      - data
+      - meta
+      properties:
+        data:
+          $ref: '#/components/schemas/Record'
+        meta:
+          type: object
+          required:
+          - request_id
+          properties:
+            request_id:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+    RecordBatch:
+      type: object
+      required:
+      - data
+      - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Record'
+        meta:
+          type: object
+          required:
+          - request_id
+          properties:
+            request_id:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+    RecordList:
+      type: object
+      required:
+      - data
+      - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Record'
+        meta:
+          type: object
+          required:
+          - request_id
+          - limit
+          - next_cursor
+          properties:
+            request_id:
+              type: string
+            limit:
+              type: integer
+              minimum: 1
+            next_cursor:
+              type:
+              - 'null'
+              - integer
+          additionalProperties: false
+      additionalProperties: false
+    CreateBatch:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewRecord'
+          minItems: 1
+          maxItems: 100
+      additionalProperties: false
+    UpdateBatch:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - external_id
+            - payload
+            - lock_version
+            properties:
+              external_id:
+                type: string
+                pattern: ^[a-zA-Z0-9_-]{1,128}$
+              payload:
+                type: object
+              lock_version:
+                type: integer
+                minimum: 1
+            additionalProperties: false
+          minItems: 1
+          maxItems: 100
+      additionalProperties: false
     Live:
       type: object
       properties:

@@ -9,17 +9,18 @@ module RackApi
         settings.validate_http!
         router = Router.build
         dashboard = Dashboard.build(settings) if settings.sidekiq_web_enabled?
+        metrics = Metrics.new(settings)
         Rack::Builder.new do
           use(Rack::Head)
-          use(Middleware::RequestContext, settings: settings, logger: logger)
-          map("/metrics") { run(Metrics.new(settings)) } unless settings.metrics_token.empty?
+          use(Middleware::RequestContext, metrics: metrics, settings: settings, logger: logger)
+          map("/metrics") { run(metrics) } unless settings.metrics_token.empty?
           map("/sidekiq") { run(dashboard) } if dashboard
           map("/") do
             use(Rack::Cors) do
               allow do
                 origins(*settings.cors_origins)
-                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization"],
-                  expose: ["X-Request-ID", "Retry-After", "Idempotency-Replayed"], methods: [:get, :post, :options, :head])
+                resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization", "If-Match"],
+                  expose: ["X-Request-ID", "Retry-After", "Idempotency-Replayed", "ETag", "Deprecation", "Sunset", "X-Postgres-Status"], methods: [:get, :post, :put, :patch, :delete, :options, :head])
               end
             end
             use(Middleware::ErrorHandler)

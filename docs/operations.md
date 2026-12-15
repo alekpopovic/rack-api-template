@@ -132,3 +132,74 @@ These are explicit building blocks. The example API retains its API-key contract
   JSON event. The receiver should verify the hexadecimal HMAC-SHA256 of the
   X-Timestamp, a period and the raw body, reject stale deliveries and deduplicate
   by event ID. Never put credentials in the job data.
+
+## Record lifecycle
+
+Install the optional bundle and expose `BUNDLE_WITH=integrations` to the
+application and workers. Use the extended production image described above.
+Set `DATABASE_URL` and run `make db-status`, then `make db-migrate`. The
+second migration casts all existing payloads to JSONB. Check for invalid JSON,
+plan for an exclusive table lock and back up existing data first. Rolling back
+with `make db-rollback` reverts one migration. Downgrading past the outbox
+drops delivery history. Removing record metadata loses soft deletes and versions.
+`make db-seed` upserts one sample for tenant `demo`. `make db-reset` rolls all
+migrations down, migrates again and seeds. Only run this on a disposable database.
+
+Enable `RECORDS_ENABLED` after migrating. The pool is initialized lazily per
+process. Each process can use up to MAX_THREADS database connections. Readiness
+includes PostgreSQL when any database feature is enabled. The response header
+`X-Postgres-Status` reports `ok` or `unavailable`. Liveness remains independent.
+
+- POST a JSON object with `external_id` and an object `payload`. IDs accept
+  1–128 ASCII letters, digits, underscores and hyphens. Duplicate IDs return 409
+  within a tenant, including soft-deleted IDs until cleanup.
+- GET a collection with `?limit=25&sort=desc&q=keyboard`. Use `external_id`
+  for exact filtering. Search matches literal text in the ID and JSONB text,
+  ignoring case. Large collections may need application-specific search indexes.
+  The default order is ascending insertion ID. Send `meta.next_cursor` as
+  `cursor` with the same filters and sort order until it is null.
+- GET a single record by its external ID. Send its quoted ETag in `If-Match`
+  with PUT, PATCH or DELETE. Missing or malformed versions return 428. A stale
+  version returns 412. PUT replaces the payload, PATCH merges top-level keys
+  and DELETE hides the record and returns 204.
+- POST `{"items":[{"external_id":"x","payload":{"color":"blue"}}]}` to
+  `/api/v1/records/bulk/create`. Use `/bulk/update` under the same resource
+  for full replacements, adding the integer `lock_version` to each item.
+  One invalid or conflicting item rolls back every change and event.
+- Set both v1 lifecycle timestamps to advertise retirement. The sunset must be
+  later than deprecation. Headers do not disable routes.
+
+## Outbox operations
+
+With OUTBOX_ENABLED on the API and workers, every successful HTTP write stores
+an event in the same transaction. Events carry resource, action, tenant, external
+ID and version. Keep identifiers free of sensitive data. The low queue polls
+every ten seconds for up to 25 events per job. A database lease expires after
+60 seconds so interrupted deliveries can be retried. Receivers must deduplicate
+event IDs. A successful delivery can be repeated after a worker crash.
+
+Transient failures get up to eight retries with exponential delays and jitter.
+The per-process webhook circuit opens after five transient failures and allows
+a probe after 30 seconds. Most 4xx responses fail immediately. Inspect status
+and attempt history with `bundle exec bin/db history [EVENT_ID]`. Use
+`bundle exec bin/db replay EVENT_ID` to requeue a failed or delivered event
+with its original ID. Replay is an explicit operator action. With positive
+RETENTION_DAYS the scheduled daily cleanup permanently removes old soft-deleted
+records, delivered events and their attempts. Pending and failed events remain.
+
+## Dashboards and releases
+
+Grafana includes route p95 and p99, active requests, pool size and SQL statements
+per request. Route labels use the controller and action. SQL counts include
+transaction statements. Active requests and pool sizes reflect the scraped process.
+Provisioned Grafana alerts cover p95 above one second, queue delays above a minute
+and more than one 5xx per second. Each condition must persist for two minutes.
+Configure notification contact points separately.
+
+The CI compatibility check runs oasdiff against the pull request base or previous
+push. The route test compares documented operations against the application router,
+excluding fallback and separately mounted admin paths. Release notes use commits
+since the latest merged vX.Y.Z tag. The first version comes from OpenAPI. Later
+versions use a major bump for breaking conventional commits, minor for `feat:`
+and patch for other changes. Automatic image tags include a commit suffix to prevent overwriting earlier builds. The manual publish workflow writes the changelog to
+its job summary. Maintain the corresponding Git tags when releasing.

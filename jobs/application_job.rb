@@ -5,8 +5,14 @@ class ApplicationJob
 
   sidekiq_options queue: "default", retry: 5, backtrace: 5
 
+  class << self
+    def retry_delay(count)
+      [15 * (2**count) + rand(0..10), 3600].min
+    end
+  end
+
   sidekiq_retry_in do |count, exception|
-    exception.is_a?(ArgumentError) ? :kill : [15 * (2**count), 3600].min
+    exception.is_a?(ArgumentError) ? :kill : ApplicationJob.retry_delay(count)
   end
 
   FINISH = <<~LUA

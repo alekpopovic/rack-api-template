@@ -1,0 +1,133 @@
+apiVersion: 1
+groups:
+- orgId: 1
+  name: rack-api
+  folder: Rack API
+  interval: 1m
+  rules:
+  - uid: rack-latency
+    title: API p95 above one second
+    condition: B
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        expr: histogram_quantile(0.95, sum by (le) (rate(rack_http_duration_seconds_bucket[5m])))
+        instant: true
+        intervalMs: 15000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: A
+        refId: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 1
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: API p95 above one second
+    labels:
+      severity: warning
+    for: 2m
+  - uid: rack-jobs
+    title: Sidekiq queue delayed over one minute
+    condition: B
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        expr: max(sidekiq_latency_seconds)
+        instant: true
+        intervalMs: 15000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: A
+        refId: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 60
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: Sidekiq queue delayed over one minute
+    labels:
+      severity: warning
+    for: 2m
+  - uid: rack-errors
+    title: API server errors above one per second
+    condition: B
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        expr: sum(rate(rack_http_requests_total{status="5xx"}[5m]))
+        instant: true
+        intervalMs: 15000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: A
+        refId: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 1
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: API server errors above one per second
+    labels:
+      severity: warning
+    for: 2m

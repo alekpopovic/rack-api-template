@@ -32,7 +32,7 @@ RSpec.describe(ApplicationJob) do
   it "classifies permanent failures and bounds the retry delay" do
     policy = described_class.sidekiq_retry_in_block
     expect(policy.call(1, ArgumentError.new)).to(eq(:kill))
-    expect(policy.call(1, RuntimeError.new)).to(eq(30))
+    expect(policy.call(1, RuntimeError.new)).to(be_between(30, 40))
     expect(policy.call(10, RuntimeError.new)).to(eq(3600))
   end
 end

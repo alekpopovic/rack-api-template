@@ -7,11 +7,20 @@ module RackApi
     BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10].freeze
 
     def initialize(settings)
+      @active = Concurrent::AtomicFixnum.new
+      @database = settings.records_enabled
       @token = settings.metrics_token
       @key = "#{settings.app_name}:http_metrics"
     end
 
-    def observe(status, seconds)
+    def track
+      @active.increment
+      yield
+    ensure
+      @active.decrement
+    end
+
+    def observe(status, seconds, route, queries)
       return if @token.empty?
 
       Sidekiq.redis do |redis|
@@ -19,7 +28,15 @@ module RackApi
           pipe.call("HINCRBY", @key, "status_#{status / 100}xx", 1)
           pipe.call("HINCRBYFLOAT", @key, "sum", seconds)
           pipe.call("HINCRBY", @key, "count", 1)
-          BUCKETS.each { |bound| pipe.call("HINCRBY", @key, bound.to_s, 1) if seconds <= bound }
+          pipe.call("HINCRBY", @key, "#{route}:count", 1)
+          pipe.call("HINCRBY", @key, "#{route}:queries", queries)
+          pipe.call("HINCRBYFLOAT", @key, "#{route}:sum", seconds)
+          BUCKETS.each do |bound|
+            next if seconds > bound
+
+            pipe.call("HINCRBY", @key, bound.to_s, 1)
+            pipe.call("HINCRBY", @key, "#{route}:#{bound}", 1)
+          end
         end
       end
     rescue RedisClient::Error, ConnectionPool::TimeoutError
@@ -35,6 +52,14 @@ module RackApi
 
     private
 
+    def database_metrics
+      Database.with_connection do |db|
+        ["rack_db_connections #{db.pool.size}", "rack_db_pool_limit #{db.pool.max_size}"]
+      end
+    rescue Errors::RequestError
+      []
+    end
+
     def collect
       start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       data = Sidekiq.redis { |redis| redis.call("HGETALL", @key) }.to_h
@@ -45,6 +70,21 @@ module RackApi
       lines << %(rack_http_duration_seconds_bucket{le="+Inf"} #{data["count"].to_i})
       lines << "rack_http_duration_seconds_count #{data["count"].to_i}"
       lines << "rack_http_duration_seconds_sum #{data["sum"].to_f}"
+      lines << "rack_active_requests #{@active.value - 1}"
+      lines << "# TYPE rack_route_duration_seconds histogram"
+      data.each_key do |field|
+        next unless field.end_with?(":count")
+
+        route = field.delete_suffix(":count")
+        (BUCKETS + ["+Inf"]).each do |bound|
+          value = data["#{route}:#{bound == "+Inf" ? "count" : bound}"].to_i
+          lines << %(rack_route_duration_seconds_bucket{route="#{route}",le="#{bound}"} #{value})
+        end
+        lines << %(rack_route_duration_seconds_count{route="#{route}"} #{data[field]})
+        lines << %(rack_route_duration_seconds_sum{route="#{route}"} #{data["#{route}:sum"].to_f})
+        lines << %(rack_sql_queries_total{route="#{route}"} #{data["#{route}:queries"].to_i})
+      end
+      lines.concat(database_metrics) if @database
       lines << "rack_gc_collections_total #{GC.stat(:count)}"
       lines << "rack_heap_live_slots #{GC.stat(:heap_live_slots)}"
       lines << "rack_memory_bytes #{File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i * 1024}" if File.file?("/proc/self/status")

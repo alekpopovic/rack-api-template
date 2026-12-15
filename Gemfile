@@ -54,3 +54,7 @@ group :integrations, optional: true do
   gem "opentelemetry-sdk"
   gem "opentelemetry-exporter-otlp"
 end
+
+group :mutation, optional: true do
+  gem "mutant-rspec", "~> 0.17.1", require: false
+end

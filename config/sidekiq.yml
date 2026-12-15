@@ -9,3 +9,9 @@
     hello_world:
       cron: '0 * * * * *'
       class: HelloJob
+    dispatch_outbox:
+      cron: '*/10 * * * * *'
+      class: DispatchOutboxJob
+    cleanup:
+      cron: '0 15 3 * * *'
+      class: CleanupJob

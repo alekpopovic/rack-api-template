@@ -16,6 +16,9 @@ Sidekiq.configure_server do |config|
   config.death_handlers << lambda do |job, error|
     RackApi.logger.error(event: "job_dead", jid: job["jid"], request_id: job["request_id"], error_class: error.class.name)
   end
+  schedule = config[:scheduler]&.fetch(:schedule, {})
+  schedule&.delete("dispatch_outbox") unless RackApi.settings.outbox_enabled
+  schedule&.delete("cleanup") if RackApi.settings.retention_days.zero?
   if RackApi.settings.example_jobs_enabled?
     entry = config[:scheduler]&.dig(:schedule, "hello_world")
     entry["cron"] = RackApi.settings.hello_cron if entry
