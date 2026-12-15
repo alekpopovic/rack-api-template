@@ -46,7 +46,7 @@ RSpec.shared_context("HTTP application") do
 end
 
 RSpec.configure do |config|
-  config.example_status_persistence_file_path = ".rspec_status"
+  config.example_status_persistence_file_path = ENV["TEST_SHARD"] ? "tmp/rspec-#{ENV.fetch("TEST_SHARD")}.status" : ".rspec_status"
   config.disable_monkey_patching!
   config.order = :random
   config.include(AppSpecHelpers)

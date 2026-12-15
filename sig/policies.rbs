@@ -1,0 +1,13 @@
+class ScopePolicy
+  @claims: Hash[String, String]
+  @resource: Hash[Symbol, String]
+  def initialize: (Hash[String, String], Hash[Symbol, String]) -> void
+  def allowed?: () -> bool
+end
+
+class RecordPolicy
+  @claims: Hash[String, String]
+  @record: Hash[Symbol, String]
+  def initialize: (Hash[String, String], Hash[Symbol, String]) -> void
+  def show?: () -> bool
+end

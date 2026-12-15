@@ -3,12 +3,13 @@
 class RecordRepository
   TABLE = :records
 
-  def initialize(db, tenant:, publish: false)
+  def initialize(db, tenant:, publish: false, settings: RackApi.settings)
     raise ArgumentError, "Missing tenant" unless tenant.is_a?(String) && !tenant.empty?
 
     @db = db
     @tenant = tenant
     @publish = publish
+    @settings = settings
     @table = db[self.class::TABLE]
     @rows = @table.where(tenant_id: tenant, deleted_at: nil)
   end
@@ -22,7 +23,7 @@ class RecordRepository
     rows = rows.where(external_id: external_id) if external_id
     if q
       pattern = "%#{rows.escape_like(q)}%"
-      rows = rows.where(Sequel.ilike(:external_id, pattern) | Sequel.ilike(Sequel.cast(:payload, String), pattern))
+      rows = rows.where(Sequel.ilike(:external_id, pattern) | Sequel.ilike(Sequel.cast(:payload, :text), pattern))
     end
     descending = sort == "desc"
     rows = rows.where(descending ? Sequel[:id] < cursor : Sequel[:id] > cursor) if cursor
@@ -30,7 +31,16 @@ class RecordRepository
   end
 
   def find(id)
-    @rows.first(external_id: id)
+    scope = @rows.where(external_id: id)
+    return scope.first if @settings.cache_ttl.zero?
+
+    # A lightweight version query makes invalidation transactional, even across processes.
+    version = scope.get([:id, :lock_version])
+    return unless version
+
+    cache = RackApi::Cache.new(@tenant, [self.class::TABLE, id], version: version)
+    row = cache.fetch(ttl: @settings.cache_ttl) { scope.first }
+    row&.transform_keys(&:to_sym)
   end
 
   def create(id, payload, upsert: false)
@@ -41,6 +51,51 @@ class RecordRepository
         .insert(values.merge(tenant_id: @tenant, external_id: id)).first
       fail_request(409, "RECORD_EXISTS") unless row
       publish(row, "created")
+    end
+  end
+
+  def bulk(items, update:)
+    ids = items.map { |item| item.fetch("external_id") }
+    if ids.uniq.size != ids.size
+      update ? fail_request(412, "VERSION_CONFLICT") : fail_request(409, "RECORD_EXISTS")
+    end
+    transaction do
+      rows = if update
+        current = @rows.where(external_id: ids).order(:external_id).for_update.all
+        fail_request(404, "NOT_FOUND_ERROR") unless current.size == items.size
+        versions = current.to_h { |row| [row[:external_id], row[:lock_version]] }
+        unless items.all? { |item| versions[item["external_id"]] == item["lock_version"] }
+          fail_request(412, "VERSION_CONFLICT")
+        end
+        @rows.where(external_id: ids).returning.update(next_version.merge(payload: Sequel.case(
+          items.to_h { |item| [item["external_id"], Sequel.pg_jsonb(item["payload"])] }, :payload, :external_id)))
+      else
+        values = items.sort_by { |item| item["external_id"] }.map do |item|
+          { external_id: item["external_id"], payload: Sequel.pg_jsonb(item["payload"]), tenant_id: @tenant }
+        end
+        @table.returning.multi_insert(values)
+      end
+      ordered = rows.to_h { |row| [row[:external_id], row] }.values_at(*ids)
+      publish_many(ordered, update ? "updated" : "created")
+      ordered
+    end
+  rescue Sequel::UniqueConstraintViolation
+    fail_request(409, "RECORD_EXISTS")
+  end
+
+  def recover(id, version, purge:)
+    transaction do
+      scope = @table.where(tenant_id: @tenant, external_id: id).exclude(deleted_at: nil)
+      row = scope.for_update.first
+      fail_request(404, "NOT_FOUND_ERROR") unless row
+      fail_request(412, "VERSION_CONFLICT") unless row[:lock_version] == version
+
+      if purge
+        scope.delete
+        publish(row, "purged")
+      else
+        publish(scope.returning.update(next_version.merge(deleted_at: nil)).first, "restored")
+      end
     end
   end
 
@@ -63,12 +118,18 @@ class RecordRepository
   end
 
   def publish(row, action)
-    if @publish
-      event = { resource: self.class::TABLE, action: action, tenant_id: @tenant,
-        external_id: row[:external_id], version: row[:lock_version] }
-      @db[:outbox_events].insert(id: SecureRandom.uuid, payload: Sequel.pg_jsonb(event))
-    end
+    publish_many([row], action)
     row
+  end
+
+  def publish_many(rows, action)
+    return unless @publish
+
+    type = "#{self.class::TABLE.to_s.singularize}.#{action}"
+    data = rows.map do |row|
+      { resource: self.class::TABLE, action: action, external_id: row[:external_id], version: row[:lock_version] }
+    end
+    RackApi::Events.publish_many(@db, @tenant, type, data, subscriptions: @settings.subscriptions)
   end
 
   def fail_request(status, code)

@@ -7,7 +7,7 @@ module RackApi
     class << self
       def build(settings: RackApi.settings, logger: RackApi.logger)
         settings.validate_http!
-        router = Router.build
+        router = Router.build(settings)
         dashboard = Dashboard.build(settings) if settings.sidekiq_web_enabled?
         metrics = Metrics.new(settings)
         Rack::Builder.new do
@@ -25,7 +25,7 @@ module RackApi
             end
             use(Middleware::ErrorHandler)
             use(Middleware::Traffic)
-            use(Documentation) if settings.docs_enabled
+            use(Documentation, settings: settings) if settings.docs_enabled
             use(Middleware::JsonBody, max_bytes: settings.max_request_bytes)
             run(router)
           end

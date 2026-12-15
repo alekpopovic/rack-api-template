@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p tmp
+mode=$1
+if [[ "$mode" == up ]]; then mode=$(sed -n 's/^LOCAL_MODE=//p' .env); mode=${mode:-up}; fi
+services=()
+if grep -q '^LOCAL_WORKER=false$' .env; then services=(api); fi
+case "$1" in
+  up|up-db|up-full) ;;
+  *) mode=$(cat tmp/stack-mode 2>/dev/null || echo up) ;;
+esac
+args=(-f compose.yaml)
+if [[ $mode != up ]]; then args+=(-f compose.db.yaml); fi
+if [[ $mode == up-full ]]; then args+=(-f compose.tools.yaml --profile tools --profile workers); fi
+case "$1" in
+  up*)
+    docker compose "${args[@]}" build api
+    docker compose "${args[@]}" up -d --no-build "${services[@]}"
+    echo "$mode" > tmp/stack-mode ;;
+  monitor) docker compose "${args[@]}" -f ops/compose.yaml up -d grafana alloy proxy ;;
+  restart)
+    if [[ ${#services[@]} == 0 ]]; then
+      services=(api sidekiq)
+      if [[ $mode == up-full ]]; then services+=(critical); fi
+    fi
+    docker compose "${args[@]}" restart "${services[@]}" ;;
+  status) docker compose "${args[@]}" ps -a ;;
+  clean) docker compose "${args[@]}" down --remove-orphans ;;
+  *) exit 2 ;;
+esac

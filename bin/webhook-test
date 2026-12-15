@@ -1,0 +1,9 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+tenant, destination = ARGV
+abort "Usage: bin/webhook-test TENANT SUBSCRIPTION" unless tenant && destination
+target = RackApi.settings.subscriptions.webhook(destination, tenant)
+target.deliver(SecureRandom.uuid, { type: "webhook.test", schema_version: 1, tenant_id: tenant })
+puts "Test delivery accepted"

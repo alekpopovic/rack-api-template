@@ -1,0 +1,31 @@
+service: rack-api
+image: <%= ENV.fetch("KAMAL_IMAGE", "popac/rack-api") %>
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("KAMAL_HOST", "api.example.test") %>
+  worker:
+    hosts:
+      - <%= ENV.fetch("KAMAL_HOST", "api.example.test") %>
+    cmd: bundle exec sidekiq -r ./config/sidekiq.rb -C config/sidekiq.yml
+proxy:
+  ssl: true
+  host: <%= ENV.fetch("KAMAL_DOMAIN", "api.example.test") %>
+  app_port: 3000
+  healthcheck:
+    path: /health/ready
+    timeout: 10
+registry:
+  username: <%= ENV.fetch("KAMAL_REGISTRY_USER", "popac") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+env:
+  clear:
+    RACK_ENV: production
+  secret:
+    - CLIENT_API_KEY
+    - REDIS_URL
+builder:
+  arch: amd64
+deploy_timeout: 60
+drain_timeout: 45

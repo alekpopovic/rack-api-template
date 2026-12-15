@@ -22,7 +22,7 @@ module RackApi
       attr_reader :errors
 
       def initialize(errors)
-        @errors = errors
+        @errors = errors.to_h
         super("Request validation failed")
       end
     end

@@ -15,3 +15,6 @@
     cleanup:
       cron: '0 15 3 * * *'
       class: CleanupJob
+    process_batches:
+      cron: '*/5 * * * * *'
+      class: ProcessBatchJob

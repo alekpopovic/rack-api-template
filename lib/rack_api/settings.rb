@@ -2,6 +2,8 @@
 
 module RackApi
   class Settings
+    attr_reader :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
+      :db_pool, :worker_pool, :statement_timeout, :lock_timeout, :cache_url, :cache_ttl
     attr_reader :deprecation, :sunset, :records_enabled, :outbox_enabled, :retention_days
     attr_reader :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
     attr_reader :environment, :app_name, :log_level, :port, :min_threads,
@@ -14,11 +16,22 @@ module RackApi
       unless %w[development test production].include?(@environment)
         raise ArgumentError, "RACK_ENV must be development, test, or production"
       end
+      @examples_enabled = boolean("EXAMPLES_ENABLED", true)
+      @jobs_enabled = boolean("JOBS_ENABLED", false)
+      @audit_enabled = boolean("AUDIT_ENABLED", false)
+      @jwt_enabled = boolean("JWT_ENABLED", false)
+      @client_limits = limits("CLIENT_LIMITS")
+      @endpoint_limits = limits("ENDPOINT_LIMITS")
+      @subscriptions = Subscriptions.new(@env)
+      @cache_url = @env["CACHE_REDIS_URL"]
+      @cache_ttl = integer("CACHE_TTL", 0, 0..86_400)
+      @statement_timeout = integer("DB_STATEMENT_MS", 10_000, 0..3_600_000)
+      @lock_timeout = integer("DB_LOCK_MS", 2000, 0..60_000)
       @records_enabled = boolean("RECORDS_ENABLED", false)
       @outbox_enabled = boolean("OUTBOX_ENABLED", false)
       @retention_days = integer("RETENTION_DAYS", 0, 0..3650)
-      required("DATABASE_URL") if @records_enabled || @outbox_enabled || @retention_days.positive?
-      if @outbox_enabled
+      required("DATABASE_URL") if database_enabled?
+      if @outbox_enabled && @subscriptions.empty?
         required("WEBHOOK_URL")
         required("WEBHOOK_SECRET", minimum: 32)
       end
@@ -50,6 +63,8 @@ module RackApi
 
       @web_concurrency = integer("WEB_CONCURRENCY", 0, 0..128)
       @sidekiq_concurrency = integer("SIDEKIQ_CONCURRENCY", 5)
+      @db_pool = integer("DB_POOL", @max_threads)
+      @worker_pool = integer("WORKER_DB_POOL", @sidekiq_concurrency)
       @sidekiq_timeout = integer("SIDEKIQ_TIMEOUT", 25)
       @max_request_bytes = integer("MAX_REQUEST_BYTES", 1_048_576, 1..100_000_000)
       @sidekiq_web_enabled = boolean("SIDEKIQ_WEB_ENABLED", @environment == "development")
@@ -66,7 +81,18 @@ module RackApi
       rescue URI::InvalidURIError
         raise ArgumentError, "REDIS_URL must be a valid redis:// or rediss:// URL", cause: nil
       end
-      @redis_options = { url: redis_url, db: integer("REDIS_DB", 1, 0..15), network_timeout: integer("REDIS_NETWORK_TIMEOUT", 2, 1..60), pool_timeout: integer("REDIS_POOL_TIMEOUT", 2, 1..60) }.freeze
+      sentinel = @env.fetch("REDIS_SENTINELS", "").split(",")
+      options = {}
+      unless sentinel.empty?
+        raise ArgumentError, "Invalid REDIS_SENTINELS" unless sentinel.all? { |address| address.match?(%r{\Arediss?://[\w.-]+:\d+\z}) }
+
+        options = { sentinels: sentinel }
+      end
+      @redis_options = { **options, url: redis_url, db: integer("REDIS_DB", 1, 0..15), network_timeout: integer("REDIS_NETWORK_TIMEOUT", 2, 1..60), pool_timeout: integer("REDIS_POOL_TIMEOUT", 2, 1..60) }.freeze
+    end
+
+    def database_enabled?
+      @jobs_enabled || @audit_enabled || @records_enabled || @outbox_enabled || @retention_days.positive?
     end
 
     def production?
@@ -98,13 +124,21 @@ module RackApi
     end
 
     def client_for(key)
+      access_for(key)&.client
+    end
+
+    def access_for(key)
       digest = Digest::SHA256.digest(key)
       found = nil
       @clients.each { |hash, id| found = id if Rack::Utils.secure_compare(hash, digest) }
-      found
+      found if found&.active?
     end
 
     def validate_http!
+      if @jwt_enabled
+        required("OIDC_ISSUER")
+        required("OIDC_AUDIENCE")
+      end
       @clients = clients
       if sidekiq_web_enabled?
         sidekiq_web_username
@@ -115,6 +149,15 @@ module RackApi
     end
 
     private
+
+    def limits(name)
+      value = JSON.parse(@env.fetch(name, "{}"))
+      raise ArgumentError unless value.is_a?(Hash) && value.values.all? { |n| n.is_a?(Integer) && n.between?(0, 1_000_000) }
+
+      value.freeze
+    rescue JSON::ParserError, ArgumentError
+      raise ArgumentError, "Invalid #{name}", cause: nil
+    end
 
     def clients
       keys = JSON.parse(@env.fetch("CLIENT_API_KEYS", "{}"))
@@ -129,13 +172,19 @@ module RackApi
         unless client.match?(/\A[a-zA-Z0-9_-]{1,64}\z/) && values.is_a?(Array) && !values.empty?
           raise ArgumentError, "Invalid CLIENT_API_KEYS"
         end
-        values.each do |value|
+        ids = []
+        values.each do |entry|
+          value = entry.is_a?(Hash) ? entry["key"] : entry
           raise ArgumentError, "Invalid CLIENT_API_KEYS" unless value.is_a?(String) && value.strip.length >= 32
 
           digest = Digest::SHA256.digest(value)
           raise ArgumentError, "Duplicate API key" if hashes.key?(digest)
 
-          hashes[digest] = client
+          access = Access.new(client, entry.is_a?(Hash) ? entry : { "id" => digest.unpack1("H*")[0, 16] })
+          raise ArgumentError, "Duplicate key ID" if ids.include?(access.id)
+
+          ids << access.id
+          hashes[digest] = access
         end
       end.freeze
     rescue JSON::ParserError

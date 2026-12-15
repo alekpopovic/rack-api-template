@@ -4,11 +4,18 @@ require "yaml"
 
 module RackApi
   class Documentation
-    def initialize(app)
+    def initialize(app, settings: RackApi.settings)
       @app = app
+      document = YAML.safe_load_file(File.join(ROOT, "docs/openapi.yaml"))
+      document["paths"].delete_if { |path, _| path.match?(%r{\A(/api/v1)?/examples(/|$)}) } unless settings.examples_enabled
+      document["info"]["title"] = settings.app_name unless settings.app_name == "rack-api"
+      if settings.jwt_enabled
+        document["components"]["securitySchemes"]["Bearer"] = { "type" => "http", "scheme" => "bearer", "bearerFormat" => "JWT" }
+        document["security"] = [{ "ApiKey" => [], "Bearer" => [] }]
+      end
       @pages = {
         "/docs" => ["text/html; charset=utf-8", File.read(File.join(ROOT, "docs/index.html"))],
-        "/openapi.json" => ["application/json", JSON.generate(YAML.safe_load_file(File.join(ROOT, "docs/openapi.yaml")))],
+        "/openapi.json" => ["application/json", JSON.generate(document)],
       }
     end
 

@@ -1,5 +1,12 @@
 # Rack API template
 
+[![CI](https://github.com/alekpopovic/rack-api-template/actions/workflows/test.yml/badge.svg)](https://github.com/alekpopovic/rack-api-template/actions/workflows/test.yml)
+![Ruby](https://img.shields.io/badge/Ruby-4.0.10-red)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Coverage floor](https://img.shields.io/badge/coverage%20minimum-90%25-brightgreen)](spec/spec_helper.rb)
+
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+
 Ruby 4, Rack, Action Controller, dry-validation, Sidekiq and Redis.
 This template includes versioned and legacy endpoints, JSON errors, structured logs
 and an optional Sidekiq dashboard. The basic API runs without a relational database.
@@ -59,6 +66,9 @@ configuration as the API. `make help` lists the other commands.
 | GET / POST | `/api/v1/records` | `Api-Key` | List or create tenant records when enabled. |
 | GET / PUT / PATCH / DELETE | `/api/v1/records/{id}` | `Api-Key` | Read, replace, merge or soft delete by external ID. |
 | POST | `/api/v1/records/bulk/create`, `/api/v1/records/bulk/update` | `Api-Key` | Atomic batches of up to 100 items. |
+| POST / DELETE | `/api/v1/records/{id}/restore`, `/api/v1/records/{id}/purge` | `Api-Key` | Restore or permanently erase a soft-deleted record using its deletion ETag. |
+| POST / GET | `/api/v1/jobs`, `/api/v1/jobs/{id}` | `Api-Key` | Submit a batch or read progress and history. |
+| POST | `/api/v1/jobs/{id}/cancel`, `/api/v1/jobs/{id}/retry` | `Api-Key` | Cancel active work or retry a failed job. |
 | GET | `/docs`, `/openapi.json` | Public when enabled | Swagger UI and the [OpenAPI specification](docs/openapi.yaml). |
 | GET | `/metrics` | Bearer token | Optional Prometheus endpoint. |
 | GET / POST | `/sidekiq` | HTTP Basic | Optional dashboard, including Recurring Jobs. |
@@ -235,7 +245,7 @@ covers pagination, batches, rollback and webhook recovery.
 | --- | --- | --- |
 | `DATABASE_URL` | Unset | PostgreSQL connection for enabled database features. |
 | `RECORDS_ENABLED` | false | Enables records and generated resources. |
-| `OUTBOX_ENABLED` | false | Persist record events and schedule delivery. Set `WEBHOOK_URL` and `WEBHOOK_SECRET` on API and workers. |
+| `OUTBOX_ENABLED` | false | Persist record events and schedule delivery. Configure subscriptions or set `WEBHOOK_URL` and `WEBHOOK_SECRET` on API and workers. |
 | `RETENTION_DAYS` | 0 | Zero disables cleanup. Values from 1 to 3650 permanently purge old soft deletes and delivered events. |
 | `V1_DEPRECATION`, `V1_SUNSET` | Unset | Pair of ISO 8601 timestamps with offsets for Deprecation and Sunset response headers. |
 | `TEST_DATABASE_URL` | Unset | Export a dedicated PostgreSQL test URL to use temporary schemas instead of a disposable Docker container. |
@@ -248,6 +258,59 @@ The extended suite needs the integrations bundle and Docker or `TEST_DATABASE_UR
 Use `make breaking BASE_REF=origin/main` with Go installed to compare API contracts.
 Use `make changelog` for release notes and `bin/release-info --tag` for the
 suggested image version. The manual publish workflow appends a short commit hash unless an explicit tag is supplied.
+
+## Project setup and local profiles
+
+Run `BUNDLE_FROZEN=true make setup` on a new checkout, then `make init` to
+choose the app name, PostgreSQL, workers, OIDC, webhooks, monitoring, local
+object storage and example routes. The wizard writes local configuration and
+`LOCAL_SETUP.md`. It preserves existing API and database keys. Removing examples
+disables their routes and hides them from the served OpenAPI document. Source
+examples remain available to copy.
+
+| Command | Services or action |
+| --- | --- |
+| `make up` | Start the selected profile. Defaults to Redis, Puma and Sidekiq. |
+| `make up-db` | Add PostgreSQL and a one-shot migration service. |
+| `make up-full` | Add Mailpit, MinIO, Adminer, RedisInsight and the critical worker. |
+| `make status`, `make restart` | Inspect the selected profile or restart app processes. |
+| `make clean` | Stop the selected project and remove its containers. Named data volumes remain. |
+| `make monitor` | Run the optional monitoring stack. |
+
+Development tools bind to loopback. Mailpit uses 8025 for its UI and 1025 for
+SMTP. MinIO uses 9000 for S3 and 9001 for its console. Its local user is
+`racklocal` and its password comes from `LOCAL_S3_SECRET`. Use Adminer on 8081
+with server `postgres`, database and user `rack`, and the local database password.
+On RedisInsight at 5540 connect to `redis:6379`. Keep these development services private.
+
+## Optional controls
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| `EXAMPLES_ENABLED` | true | Include the sample endpoints in routing and served docs. |
+| `JOBS_ENABLED` | false | Enable the tenant batch API and the scheduled worker. |
+| `AUDIT_ENABLED` | false | Record authenticated requests in PostgreSQL. |
+| `CLIENT_LIMITS`, `ENDPOINT_LIMITS` | `{}` | JSON limits per minute by client or controller action. |
+| `JWT_ENABLED` | false | Require a bearer token in addition to the API key. Configure `OIDC_ISSUER` and `OIDC_AUDIENCE`. A local `OIDC_PUBLIC_KEY_FILE` overrides discovery. |
+| `WEBHOOK_SUBSCRIPTIONS` | `{}` | JSON map of destination IDs to tenant, event list, HTTPS URL and signing keys. |
+| `WEBHOOK_PREVIOUS_SECRET` | Unset | Second signature during single-destination rotation. |
+| `DB_POOL`, `WORKER_DB_POOL` | MAX_THREADS, SIDEKIQ_CONCURRENCY | Per-process PostgreSQL pool sizes. |
+| `DB_STATEMENT_MS`, `DB_LOCK_MS` | 10000, 2000 | Statement and lock timeouts in milliseconds. Zero disables each timeout. |
+| `CACHE_TTL`, `CACHE_REDIS_URL` | 0, unset | Record cache lifetime in seconds and optional separate Redis endpoint. Zero disables record caching. |
+| `REDIS_SENTINELS` | Unset | Comma-separated Redis Sentinel URLs. Use the monitored master name as the host in `REDIS_URL`. |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Unset | Optional S3 endpoint and AWS SDK credentials. The full profile supplies local values. |
+| `LOCAL_DB_PASSWORD`, `LOCAL_S3_SECRET` | Generated | Local Compose credentials. Retain them while reusing volumes. |
+| `LOCAL_DB_PORT` | 5432 | PostgreSQL host port. |
+| `LOCAL_MODE`, `LOCAL_WORKER` | up, true | Selected profile and whether to start workers with `make up`. |
+| `COMPOSE_PROJECT_NAME`, `LOCAL_VARIANT` | Directory name, core | Compose project and local image suffix. |
+| `BUNDLE_WITH` | Unset | Optional gem groups. Database profiles load integrations automatically. |
+| `BACKUP_FILE`, `CONFIRM_RESTORE` | Unset | Dump path and exact empty restore database name. |
+| `TEST_WORKERS`, `CRUD_P95_MS` | 2, 250 | Parallel RSpec processes and CRUD benchmark budget. |
+| `KAMAL_IMAGE`, `KAMAL_HOST`, `KAMAL_DOMAIN` | Example values | Target image, SSH host and TLS domain. |
+| `KAMAL_REGISTRY_USER`, `KAMAL_REGISTRY_PASSWORD` | Example user, unset | Deployment registry credentials. |
+
+Use the [operations guide](docs/operations.md#client-and-user-permissions) for
+scopes, batch progress, webhook delivery, recovery drills and deployment.
 
 ## License
 

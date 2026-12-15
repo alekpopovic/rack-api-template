@@ -9,14 +9,12 @@ module RackApi
         @tenant = tenant
       end
 
-      def cache(key, ttl: 60)
-        name = "#{RackApi.settings.app_name}:cache:#{@tenant}:#{Digest::SHA256.hexdigest(key)}"
-        cached = Sidekiq.redis { |redis| redis.call("GET", name) }
-        return JSON.parse(cached) if cached
+      def cache(key, ttl: 60, version: 1, stale: 30, &block)
+        Cache.new(@tenant, key, version: version).fetch(ttl: ttl, stale: stale, &block)
+      end
 
-        raw = JSON.generate(yield)
-        Sidekiq.redis { |redis| redis.call("SET", name, raw, "EX", ttl) }
-        JSON.parse(raw)
+      def invalidate(key, version: 1)
+        Cache.new(@tenant, key, version: version).invalidate
       end
 
       def enabled?(feature)
@@ -27,15 +25,16 @@ module RackApi
       def upload(io, client: nil, bucket: ENV.fetch("S3_BUCKET"))
         require "aws-sdk-s3"
         key = "#{@tenant}/#{SecureRandom.uuid}"
-        (client || Aws::S3::Client.new).put_object(bucket: bucket, key: key, body: io)
+        (client || Aws::S3::Client.new(force_path_style: ENV.key?("AWS_ENDPOINT_URL_S3"))).put_object(bucket: bucket, key: key, body: io)
         key
       end
 
       def email(to:, subject:, body:)
         require "mail"
         message = Mail.new(from: ENV.fetch("MAIL_FROM"), to: to, subject: subject, body: body)
+        local = RackApi.settings.environment == "development" && ENV["SMTP_HOST"] == "mailpit"
         message.delivery_method(:smtp, address: ENV.fetch("SMTP_HOST"), port: Integer(ENV.fetch("SMTP_PORT", "587")),
-          user_name: ENV["SMTP_USERNAME"], password: ENV["SMTP_PASSWORD"], enable_starttls: true,
+          user_name: ENV["SMTP_USERNAME"], password: ENV["SMTP_PASSWORD"], enable_starttls: !local, enable_starttls_auto: false,
           openssl_verify_mode: "peer", open_timeout: 3, read_timeout: 10)
         message
       end

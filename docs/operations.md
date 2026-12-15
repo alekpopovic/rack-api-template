@@ -146,7 +146,7 @@ drops delivery history. Removing record metadata loses soft deletes and versions
 migrations down, migrates again and seeds. Only run this on a disposable database.
 
 Enable `RECORDS_ENABLED` after migrating. The pool is initialized lazily per
-process. Each process can use up to MAX_THREADS database connections. Readiness
+process. Set DB_POOL and WORKER_DB_POOL separately to fit the total connection budget. Readiness
 includes PostgreSQL when any database feature is enabled. The response header
 `X-Postgres-Status` reports `ok` or `unavailable`. Liveness remains independent.
 
@@ -203,3 +203,165 @@ since the latest merged vX.Y.Z tag. The first version comes from OpenAPI. Later
 versions use a major bump for breaking conventional commits, minor for `feat:`
 and patch for other changes. Automatic image tags include a commit suffix to prevent overwriting earlier builds. The manual publish workflow writes the changelog to
 its job summary. Maintain the corresponding Git tags when releasing.
+
+## Client and user permissions
+
+The original CLIENT_API_KEYS format still accepts arrays of raw keys. These
+keys retain full access within the client tenant. For granular permissions,
+replace an array entry with an object in the private environment. Substitute
+a generated key for the placeholder and keep the client ID stable.
+
+```json
+{
+  "billing": [
+    {
+      "id": "reader-2027",
+      "key": "<generate a unique random key of at least 32 characters>",
+      "role": "reader",
+      "scopes": ["records:read", "jobs:read"],
+      "expires_at": "2027-12-31T00:00:00Z",
+      "revoked": false,
+      "rate_limit": 60
+    }
+  ]
+}
+```
+
+Both role and scope must allow an operation. Reader allows read. Editor adds
+create, update, delete and cancel. Admin allows all actions including restore,
+purge and retry. Omitted role and scopes grant admin and wildcard access.
+Scope names use the plural controller and action, for example `jobs:retry`.
+Index and show use read. Bulk operations use create or update. Revoke an entry
+with `revoked`, deploy configuration to all processes and retain the same
+tenant ID during rotation. Last-use reporting requires AUDIT_ENABLED and
+migration 004. Run `make db-key-usage` for the latest recorded use by key ID.
+Audit writes are best effort. Monitor `audit_write_failed` and apply your own
+audit access and retention policy. The audit table excludes bodies and raw keys.
+
+Use `CLIENT_LIMITS={"billing":120}` for a per-client override and
+`ENDPOINT_LIMITS={"v1/records#bulk_create":10}` for an independent per-client
+action budget. Zero disables a counter. The endpoint, key and client budgets
+are cumulative. These counters use the Sidekiq Redis connection. For Sentinel,
+set REDIS_SENTINELS to addresses such as `redis://s1:26379,redis://s2:26379`
+and REDIS_URL to `redis://primary` for a master named primary.
+
+With JWT_ENABLED the HTTP process requires RS256 issuer, audience, subject,
+expiry, matching tenant_id and the requested permission in the space-separated
+scope claim. Use a trusted HTTPS issuer. Discovery checks the issuer and uses
+its JWKS endpoint, refreshes keys every five minutes and throttles unknown-key
+refreshes to ten seconds. A configured public key file bypasses discovery.
+JWT authentication is additive to the API key and runs before idempotency replay.
+
+## Batch operations and recovery
+
+Run `make db-migrate`, set JOBS_ENABLED on the API and worker and start Sidekiq.
+POST `{"external_ids":["a","b"]}` to `/api/v1/jobs`. The example counts
+matching active records for up to 5,000 IDs. It normalizes duplicates and
+returns HTTP 202. Equivalent active requests for the same tenant share a job.
+Poll GET `/api/v1/jobs/{id}` for state, total, progress, processed, matched,
+attempts and transition history. Use POST on the `/cancel` or `/retry` suffix
+with an empty JSON object. Cancellation takes effect between chunks. Only
+failed batches can be retried. Unrelated tenants receive 404.
+
+The low queue polls every five seconds. It uses PostgreSQL row locks with
+SKIP LOCKED, commits 100 IDs at a time and resumes at the last committed
+offset after interruption. Results reflect the records visible at each chunk.
+To recover a dead infrastructure job, check the failure in the authenticated
+Sidekiq dashboard and retry after correcting its cause. The public jobs API
+controls only the tenant batches. It never accepts an arbitrary Ruby class.
+The full development profile adds a worker reserved for critical jobs.
+
+DELETE on a record returns the version of the soft-deleted row in ETag.
+Pass that value in If-Match to POST `/api/v1/records/{id}/restore` or DELETE
+`/api/v1/records/{id}/purge`. Purge permanently removes the row. Cleanup
+deletes in groups of 500, including completed and cancelled batches after
+RETENTION_DAYS. Job history cascades with the batch. Failed work stays available.
+
+Use `make db-search-index` to install pg_trgm and build partial GIN indexes
+concurrently on IDs and payload text. Run it again for newly generated tables.
+The database role needs extension privileges or an administrator can preinstall
+the extension. Migration runs take a PostgreSQL advisory lock. Concurrent runs
+may need retrying. Set DB_STATEMENT_MS appropriately for long maintenance.
+Use `make db-console`, `make db-analyze` and `make db-size` to inspect the database.
+
+For backups install PostgreSQL client tools compatible with the server.
+Run `make db-backup` with DATABASE_URL pointing at the source. The default
+custom-format dump goes under tmp with private permissions. Copy it to protected
+storage. To restore, provision a separate empty database, point DATABASE_URL
+at it, export BACKUP_FILE and set CONFIRM_RESTORE to its exact database name.
+Run `make db-restore` and verify the restored application's readiness and counts
+before any traffic switch. Only use trusted dumps. The extended image check
+exercises backup and restore in a disposable cluster.
+
+## Event subscriptions and caching
+
+Set OUTBOX_ENABLED and use identical WEBHOOK_SUBSCRIPTIONS on the API and
+workers. Each key is a stable destination ID. Each value contains `tenant`,
+`events`, `url`, `secret` and optionally `previous_secret`. Use HTTPS and
+separate random secrets of at least 32 bytes. An empty subscription map uses
+the original WEBHOOK_URL and WEBHOOK_SECRET for all tenants. Drain existing
+events before switching delivery modes. Changing or removing a destination
+affects undelivered messages. Never reuse a destination ID for another customer.
+
+Record event names are `record.created`, `record.updated`, `record.deleted`,
+`record.restored` and `record.purged`. Generated resources use the singular
+resource name. Job events include `job.completed` and `job.failed`. The data
+contains `schema_version` and `type`. Rotation adds X-Previous-Signature
+alongside X-Signature. Remove the old secret after receivers switch. Retry-After
+accepts seconds or HTTP dates with a one-day cap. The delivery circuit is per URL.
+Run `bundle exec bin/webhook-test TENANT SUBSCRIPTION` only for a destination
+authorized to receive a real test event. Use `default` in single-target mode.
+
+A positive CACHE_TTL caches individual records under tenant, table, ID and
+version. A version query makes previous versions unreachable immediately on
+commit. The optional resources adapter also accepts `version:` and `stale:` on
+`cache` and provides `invalidate`. One caller holds a 15-second refresh lease.
+Other readers can use the stale value during refresh for up to 30 seconds by
+default. Cold misses wait briefly before falling back to the source. Set
+CACHE_REDIS_URL for a dedicated cache. The default shares the Sidekiq pool.
+Monitor `rack_cache_total`, `rack_outbox_failed` and `rack_outbox_oldest_seconds`.
+
+## Generating and shipping applications
+
+```sh
+bundle exec bin/generate resource products name:string price:decimal active:boolean
+bundle exec bin/generate migration add_status_to_products
+bundle exec bin/generate middleware request_signature
+bundle exec bin/generate serializer invoice
+bundle exec bin/generate policy invoice
+bundle exec bin/generate event product_created
+bundle exec bin/generate webhook product_created
+```
+
+Resource fields validate the JSONB payload and generate OpenAPI request schemas.
+Supported types are string, integer, decimal (JSON number) and boolean. PATCH
+accepts a subset. The migration generator recognizes add_FIELD_to_TABLE as a
+nullable string column. Review the migration before running it. Standalone
+middleware and event files require explicit wiring. The webhook generator
+creates a delivery service and does not contact a destination.
+
+Run `make parallel` for independent RSpec processes, `make typecheck` for
+Steep checks of the policy signatures and `MUTANT_USAGE=opensource make mutation`
+for Records::Create and Batches::Submit. Use the appropriate Mutant usage
+setting in derived projects. The extended image check runs a CRUD benchmark,
+terminates a disposable worker, verifies recovery and restores a database dump.
+`make scan` and `make sbom` use Trivy against IMAGE. CI uploads the CycloneDX
+report. Pushing a vX.Y.Z tag triggers a GitHub release with generated notes.
+Publishing a Docker image remains a separate manual operation.
+
+For Kubernetes create a Secret named rack-api-env in the target namespace with
+the runtime environment, including CLIENT_API_KEY and REDIS_URL. The static
+manifest in ops/kubernetes.yaml is generated by Helm. Replace its example image
+with a published tag before applying. Alternatively run `helm upgrade --install
+rack-api ops/chart --set image=REGISTRY/IMAGE:TAG --wait` after reviewing the
+rendered configuration. Set migrate=true for an integrations image with a
+configured DATABASE_URL. CPU autoscaling requires the cluster metrics API.
+The Service is internal. Supply your own TLS ingress. Rolling updates keep
+ready replicas serving while new ones start. Use backward-compatible migrations.
+
+For a VPS, install Kamal 2 and copy .kamal/secrets.example to .kamal/secrets.
+Export the KAMAL_* variables from the README and provide CLIENT_API_KEY and
+REDIS_URL through your secret manager. Configure DNS, SSH and an external Redis
+instance. Review `kamal config` privately before running `kamal setup` on the
+intended server. The example deploys the core API and worker. Add integration
+build arguments, database variables and migration steps before enabling storage.

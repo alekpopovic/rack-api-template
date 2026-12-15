@@ -33,6 +33,8 @@ jobs:
         run: bundle exec ./bin/check
       - name: Lint
         run: bundle exec rubocop
+      - name: Parallel core tests and policy signatures
+        run: make parallel typecheck
       - name: Unit, request and isolated PostgreSQL tests
         run: make coverage
       - name: Mutation testing
@@ -44,11 +46,17 @@ jobs:
         run: make benchmark
       - name: Check Compose configuration
         run: ./bin/setup --env-only && docker compose -f compose.yaml -f ops/compose.yaml config --no-env-resolution --quiet
+      - name: Check optional services and deployment manifests
+        run: |
+          docker compose -f compose.yaml -f compose.db.yaml -f compose.tools.yaml --profile tools --profile workers config --quiet
+          make deploy-check
       - name: Audit dependencies
         run: bundle exec bundle-audit check --update
       - name: Build production image
         run: docker build --pull --build-arg RUBY_VERSION="$(cat .ruby-version)" -t rack-api:test .
       - name: Production API, Redis and Sidekiq integration
         run: bundle exec ./bin/smoke-image rack-api:test
+      - name: Extended image, CRUD benchmark and disaster recovery
+        run: make check-extended IMAGE=rack-api:test
       - name: Load test the isolated image
         run: ./bin/load-image rack-api:test

@@ -1,0 +1,21 @@
+name: Bug report
+description: Report a reproducible defect without credentials or customer data.
+title: "[Bug] "
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal sanitized request and the commands you ran.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Commit, Ruby version, database version and Compose profile

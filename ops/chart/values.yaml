@@ -1,0 +1,6 @@
+image: popac/rack-api:v1.2.0
+secretName: rack-api-env
+migrate: false
+replicas: 2
+maxReplicas: 8
+targetCPU: 70

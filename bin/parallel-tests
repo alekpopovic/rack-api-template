@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+FileUtils.mkdir_p("tmp")
+files = Dir["spec/**/*_spec.rb"].sort_by { |file| -File.size(file) }
+count = Integer(ENV.fetch("TEST_WORKERS", 2))
+abort "Use 1 to 8 test workers" unless count.between?(1, 8)
+groups = Array.new(count) { [] }
+files.each_with_index { |file, n| groups[n % count] << file }
+workers = groups.each_with_index.map do |paths, n|
+  log = "tmp/rspec-#{n}.log"
+  pid = Process.spawn({ "TEST_SHARD" => n.to_s, "COVERAGE" => nil }, RbConfig.ruby, Gem.bin_path("rspec-core", "rspec"),
+    *paths, out: log, err: [:child, :out])
+  [pid, log]
+end
+results = workers.map do |pid, log|
+  ok = Process.wait2(pid).last.success?
+  puts(ok ? File.readlines(log).grep(/examples?,/).join : File.read(log))
+  ok
+end
+exit(results.all?)

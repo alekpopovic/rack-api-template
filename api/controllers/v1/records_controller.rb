@@ -40,24 +40,34 @@ module V1
     end
 
     def destroy
-      self.class::SERVICES::Delete.new(@repository).call(id: external_id, version: version)
+      row = self.class::SERVICES::Delete.new(@repository).call(id: external_id, version: version)
+      response.set_header("ETag", %("#{row[:lock_version]}"))
+      head(:no_content)
+    end
+
+    def restore
+      respond_record(@repository.recover(external_id, version, purge: false))
+    end
+
+    def purge
+      @repository.recover(external_id, version, purge: true)
       head(:no_content)
     end
 
     def bulk_create
       service = self.class::SERVICES::Create.new(@repository)
-      bulk { |item| service.call(item) }
+      bulk(update: false) { |item| service.validate(item) }
     end
 
     def bulk_update
       service = self.class::SERVICES::Update.new(@repository)
-      bulk do |item|
+      bulk(update: true) do |item|
         id = item["external_id"]
         lock = item["lock_version"]
         unless id.is_a?(String) && Records::CreateContract::ID.match?(id) && lock.is_a?(Integer) && lock.positive?
           raise RackApi::Errors::ValidationError, { items: ["require external_id and lock_version"] }
         end
-        service.call(item.except("external_id", "lock_version"), id: id, version: lock)
+        service.validate(item.except("external_id", "lock_version"))
       end
     end
 
@@ -68,7 +78,7 @@ module V1
       return not_found unless settings.records_enabled
 
       RackApi::Database.with_connection do |db|
-        @repository = self.class::REPOSITORY.new(db, tenant: self.class::POLICY.tenant(request), publish: settings.outbox_enabled)
+        @repository = self.class::REPOSITORY.new(db, tenant: self.class::POLICY.tenant(request), publish: settings.outbox_enabled, settings: settings)
         yield
       end
     end
@@ -88,19 +98,14 @@ module V1
       value.delete('"').to_i
     end
 
-    def bulk
+    def bulk(update:)
       input = request.request_parameters
       items = input["items"]
       unless input.keys == ["items"] && items.is_a?(Array) && items.size.between?(1, 100) && items.all?(Hash)
         raise RackApi::Errors::ValidationError, { items: ["must contain 1 to 100 objects"] }
       end
-      # Lock rows in a consistent order even when clients submit reversed batches.
-      rows = Array.new(items.size)
-      @repository.transaction do
-        items.each_with_index.sort_by { |item, index| [item["external_id"].to_s, index] }.each do |item, index|
-          rows[index] = serialize(yield(item))
-        end
-      end
+      items.each { |item| yield(item) }
+      rows = @repository.bulk(items, update: update).map { |row| serialize(row) }
       render_success(rows)
     end
 

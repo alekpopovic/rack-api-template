@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+image=${1:-rack-api:local-extended}
+name="rack-extended-$(openssl rand -hex 6)"
+export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+export CLIENT_API_KEY=$(openssl rand -hex 32)
+export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@postgres/postgres"
+export REDIS_URL=redis://redis:6379 CACHE_REDIS_URL=redis://redis:6379/2
+export RECORDS_ENABLED=true JOBS_ENABLED=true AUDIT_ENABLED=true CACHE_TTL=30
+export CRUD_P95_MS=${CRUD_P95_MS:-250}
+docker network create --internal "$name" >/dev/null
+cleanup() {
+  docker rm -fv "$name-worker" "$name-api" "$name-db" "$name-redis" >/dev/null 2>&1 || true
+  docker network rm "$name" >/dev/null
+}
+trap cleanup EXIT
+docker run --network "$name" --network-alias postgres --name "$name-db" -d -e POSTGRES_PASSWORD postgres:16.16-alpine >/dev/null
+docker run --network "$name" --network-alias redis --name "$name-redis" -d redis:7.4-alpine >/dev/null
+for i in {1..60}; do
+  docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+  sleep 0.5
+done
+run=(docker run --network "$name" -e DATABASE_URL -e REDIS_URL -e CACHE_REDIS_URL -e CACHE_TTL -e AUDIT_ENABLED -e RECORDS_ENABLED -e JOBS_ENABLED)
+"${run[@]}" --rm "$image" bundle exec bin/db migrate
+"${run[@]}" -d --name "$name-api" -e CLIENT_API_KEY -e CRUD_P95_MS "$image" >/dev/null
+worker() {
+  "${run[@]}" -d --name "$name-worker" "$image" bundle exec sidekiq -r ./config/sidekiq.rb -C config/sidekiq.yml >/dev/null
+  for i in {1..15}; do
+    docker exec "$name-worker" bundle exec bin/worker-health >/dev/null && return
+    sleep 1
+  done
+  echo "Worker did not register" >&2
+  exit 1
+}
+worker
+docker exec -i "$name-api" ruby -rnet/http -rjson - <<'RUBY'
+http = Net::HTTP.start("127.0.0.1", 3000)
+samples = []
+request = lambda do |verb, path, status, body = nil, tag = nil|
+  headers = { "Api-Key" => ENV.fetch("CLIENT_API_KEY"), "Content-Type" => "application/json" }
+  headers["If-Match"] = tag if tag
+  start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  response = http.send_request(verb, "/api/v1/#{path}", body && JSON.generate(body), headers)
+  abort "#{verb} #{path} returned #{response.code}" unless response.code.to_i == status
+  samples << (Process.clock_gettime(Process::CLOCK_MONOTONIC) - start) * 1000
+  response
+end
+25.times do |n|
+  id = "record_#{n}"
+  created = request.call("POST", "records", 201, external_id: id, payload: { n: n })
+  2.times { request.call("GET", "records/#{id}", 200) }
+  updated = request.call("PATCH", "records/#{id}", 200, { payload: { n: "changed" } }, created["etag"])
+  read = request.call("GET", "records/#{id}", 200)
+  abort "Stale cached response" unless JSON.parse(read.body).dig("data", "payload", "n") == "changed"
+  request.call("DELETE", "records/#{id}", 204, nil, updated["etag"])
+end
+p95 = samples.sort[(samples.size * 0.95).ceil - 1]
+puts "CRUD p95 #{p95.round(2)} ms over #{samples.size} requests"
+abort "CRUD latency budget exceeded" if p95 > Float(ENV.fetch("CRUD_P95_MS"))
+response = request.call("POST", "jobs", 202, external_ids: 5000.times.map(&:to_s))
+id = JSON.parse(response.body).dig("data", "id")
+File.write("/tmp/job-id", id)
+started = 30.times.any? do
+  sleep 0.5
+  data = JSON.parse(request.call("GET", "jobs/#{id}", 200).body).fetch("data")
+  data.fetch("state") == "running" && data.fetch("processed").positive?
+end
+abort "Batch did not start" unless started
+RUBY
+# Stop the disposable worker abruptly. Work persists in PostgreSQL.
+docker kill "$name-worker" >/dev/null
+docker rm -v "$name-worker" >/dev/null
+worker
+docker exec -i "$name-api" ruby -rnet/http -rjson - <<'RUBY'
+id = File.read("/tmp/job-id")
+uri = URI("http://127.0.0.1:3000/api/v1/jobs/#{id}")
+45.times do
+  response = Net::HTTP.get_response(uri, "Api-Key" => ENV.fetch("CLIENT_API_KEY"))
+  if JSON.parse(response.body).dig("data", "state") == "completed"
+    puts "Batch completed after worker restart"
+    exit
+  end
+  sleep 1
+end
+abort "Batch failed to finish"
+RUBY
+docker exec "$name-db" sh -ec '
+  pg_dump -U postgres -Fc -f /tmp/rack.dump postgres
+  createdb -U postgres restored
+  pg_restore -U postgres --exit-on-error -d restored /tmp/rack.dump
+  test "$(psql -U postgres -d restored -Atc "select count(*) from records")" = 25
+'
+echo "Verified isolated PostgreSQL restore"

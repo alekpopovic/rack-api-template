@@ -33,7 +33,9 @@ module Idempotency
     end
     scope = [request.get_header("rack_api.client"), request.authorization, request.path, token]
     key = "#{settings.app_name}:idem:#{Digest::SHA256.hexdigest(JSON.generate(scope))}"
-    fingerprint = Digest::SHA256.hexdigest(JSON.generate([request.query_string, request.request_parameters]))
+    input = [request.query_string, request.request_parameters]
+    input << request.headers["If-Match"] if request.headers["If-Match"]
+    fingerprint = Digest::SHA256.hexdigest(JSON.generate(input))
     owner = SecureRandom.uuid
     store = RackApi::Middleware::Traffic
     ttl = settings.idempotency_ttl

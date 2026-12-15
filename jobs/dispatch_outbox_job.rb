@@ -7,7 +7,6 @@ class DispatchOutboxJob < ApplicationJob
     return unless RackApi.settings.outbox_enabled
 
     outbox = Outbox.new(RackApi::Database.pool)
-    webhook = RackApi::Integrations::Webhook.new
-    25.times { break unless outbox.dispatch(webhook) }
+    25.times { break unless outbox.dispatch }
   end
 end

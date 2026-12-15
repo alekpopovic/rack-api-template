@@ -25,3 +25,30 @@ RSpec.describe("Optional API features", :http) do
     expect(last_response["Access-Control-Allow-Methods"]).to(include("PATCH", "PUT", "DELETE"))
   end
 end
+
+RSpec.describe("Starter configuration", :http) do
+  let(:settings) { settings_for("EXAMPLES_ENABLED" => "false", "DOCS_ENABLED" => "true", "APP_NAME" => "billing") }
+
+  it "removes example routes from the running router and public documentation" do
+    authorize_api
+    get "/examples"
+    expect(last_response.status).to(eq(404))
+    get "/openapi.json"
+    expect(json_body["paths"]).not_to(have_key("/api/v1/examples"))
+    expect(json_body["info"]["title"]).to(eq("billing"))
+  end
+end
+
+RSpec.describe("JWT documentation", :http) do
+  let(:settings) do
+    settings_for("DOCS_ENABLED" => "true", "JWT_ENABLED" => "true",
+      "OIDC_ISSUER" => "https://issuer.example", "OIDC_AUDIENCE" => "billing")
+  end
+
+  it "requires both credentials and leaves probes public" do
+    get "/openapi.json"
+    expect(json_body["security"]).to(eq([{ "ApiKey" => [], "Bearer" => [] }]))
+    expect(json_body.dig("components", "securitySchemes", "Bearer", "scheme")).to(eq("bearer"))
+    expect(json_body.dig("paths", "/health/live", "get", "security")).to(eq([]))
+  end
+end

@@ -58,3 +58,7 @@ end
 group :mutation, optional: true do
   gem "mutant-rspec", "~> 0.17.1", require: false
 end
+
+group :typing, optional: true do
+  gem "steep", require: false
+end

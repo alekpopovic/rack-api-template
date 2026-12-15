@@ -8,7 +8,7 @@ module RackApi
 
     def initialize(settings)
       @active = Concurrent::AtomicFixnum.new
-      @database = settings.records_enabled
+      @database = settings.database_enabled?
       @token = settings.metrics_token
       @key = "#{settings.app_name}:http_metrics"
     end
@@ -54,7 +54,11 @@ module RackApi
 
     def database_metrics
       Database.with_connection do |db|
-        ["rack_db_connections #{db.pool.size}", "rack_db_pool_limit #{db.pool.max_size}"]
+        events = db[:outbox_events]
+        oldest = events.where(state: "pending").min(:created_at)
+        ["rack_db_connections #{db.pool.size}", "rack_db_pool_limit #{db.pool.max_size}",
+          "rack_outbox_failed #{events.where(state: "failed").count}",
+          "rack_outbox_oldest_seconds #{oldest ? (Time.now - oldest).to_i : 0}"]
       end
     rescue Errors::RequestError
       []
@@ -84,6 +88,7 @@ module RackApi
         lines << %(rack_route_duration_seconds_sum{route="#{route}"} #{data["#{route}:sum"].to_f})
         lines << %(rack_sql_queries_total{route="#{route}"} #{data["#{route}:queries"].to_i})
       end
+      Cache::COUNTS.each { |key, count| lines << %(rack_cache_total{result="#{key}"} #{count.value}) }
       lines.concat(database_metrics) if @database
       lines << "rack_gc_collections_total #{GC.stat(:count)}"
       lines << "rack_heap_live_slots #{GC.stat(:heap_live_slots)}"

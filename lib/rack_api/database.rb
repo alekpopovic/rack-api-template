@@ -16,7 +16,10 @@ module RackApi
     class << self
       def connect(url = ENV.fetch("DATABASE_URL"), **options)
         require "sequel"
-        db = Sequel.connect(url, max_connections: RackApi.settings.max_threads, connect_timeout: 3, logger: Counter.new, **options)
+        settings = RackApi.settings
+        size = Sidekiq.server? ? settings.worker_pool : settings.db_pool
+        variables = { statement_timeout: settings.statement_timeout, lock_timeout: settings.lock_timeout }
+        db = Sequel.connect(url, max_connections: size, connect_timeout: 3, variables: variables, logger: Counter.new, **options)
         db.extension(:pg_json)
         db
       end
@@ -43,7 +46,7 @@ module RackApi
       def available?
         db = pool
         ResourceTables::ALL.each { |table| db[table].select(:lock_version).limit(1).all }
-        db[:outbox_events].select(:id).limit(1).all
+        [:outbox_events, :batch_jobs, :audit_entries].each { |table| db[table].select(:id).limit(1).all }
         true
       rescue StandardError, LoadError
         false
@@ -51,7 +54,7 @@ module RackApi
 
       def migrate(db, **options)
         require "sequel/extensions/migration"
-        Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), **options)
+        Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), use_advisory_lock: true, **options)
       end
 
       private

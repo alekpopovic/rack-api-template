@@ -1,0 +1,63 @@
+x-database: &database
+  image: ${COMPOSE_PROJECT_NAME:-rack-api}-dev:extended
+  build:
+    args:
+      BUNDLE_WITH: integrations
+  environment:
+    BUNDLE_WITH: integrations
+    RECORDS_ENABLED: "true"
+    DATABASE_URL: postgres://rack:${LOCAL_DB_PASSWORD:?run bin/setup --env-only}@postgres/rack
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    cpus: 1.5
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: rack
+      POSTGRES_DB: rack
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rack"]
+      interval: 3s
+      retries: 20
+    ports: ["127.0.0.1:${LOCAL_DB_PORT:-5432}:5432"]
+
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-rack-api}-dev:extended
+    extends:
+      file: compose.yaml
+      service: api
+    ports: !reset []
+    healthcheck:
+      disable: true
+    build:
+      args:
+        BUNDLE_WITH: integrations
+    environment:
+      BUNDLE_WITH: integrations
+      DATABASE_URL: postgres://rack:${LOCAL_DB_PASSWORD}@postgres/rack
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-ec", "bundle check || bundle install; bundle exec bin/db migrate"]
+
+  api: *database
+  sidekiq: *database
+  critical: *database
+
+  adminer:
+    profiles: [tools]
+    image: adminer:5
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports: ["127.0.0.1:8081:8080"]
+    mem_limit: 256m
+    cpus: 0.5
+
+volumes:
+  postgres:

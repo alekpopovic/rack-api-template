@@ -10,7 +10,7 @@ class HealthController < ApplicationController
   def ready
     checks = { redis: redis_status }
     settings = request.get_header("rack_api.settings")
-    if settings.records_enabled || settings.outbox_enabled || settings.retention_days.positive?
+    if settings.database_enabled?
       postgres = RackApi::Database.available?
       response.set_header("X-Postgres-Status", postgres ? "ok" : "unavailable")
     end

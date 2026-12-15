@@ -11,20 +11,22 @@ class Outbox
       attempts: 0, available_at: Time.now, finished_at: nil) == 1
   end
 
-  def dispatch(webhook)
+  def dispatch(webhook = nil)
     event = claim
     return false unless event
 
     begin
+      webhook ||= RackApi.settings.subscriptions.webhook(event[:destination], event[:payload]["tenant_id"])
       webhook.deliver(event[:id], event[:payload])
     rescue RackApi::CircuitBreaker::Open
       finish(event, "pending", delay: 30, deferred: true)
       return false
     rescue ArgumentError
       finish(event, "failed")
-    rescue StandardError
+    rescue StandardError => error
       state = event[:attempts] >= 8 ? "failed" : "pending"
-      finish(event, state, delay: ApplicationJob.retry_delay(event[:attempts]))
+      delay = error.is_a?(RackApi::Integrations::Webhook::RetryLater) ? error.delay : ApplicationJob.retry_delay(event[:attempts])
+      finish(event, state, delay: delay)
     else
       finish(event, "delivered")
     end

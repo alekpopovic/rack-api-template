@@ -1,7 +1,12 @@
 x-app: &app
+  cpus: 1.5
+  mem_limit: 768m
+  image: ${COMPOSE_PROJECT_NAME:-rack-api}-dev:${LOCAL_VARIANT:-core}
   build:
     context: .
     dockerfile: Dockerfile.local
+    args:
+      BUNDLE_WITH: ${BUNDLE_WITH:-}
   depends_on:
     redis:
       condition: service_healthy
@@ -15,6 +20,8 @@ x-app: &app
 
 services:
   redis:
+    cpus: 1
+    mem_limit: 512m
     image: redis:7.4-alpine
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
     volumes:
@@ -40,7 +47,55 @@ services:
       start_period: 20s
   sidekiq:
     <<: *app
+    healthcheck: &worker-health
+      test: ["CMD", "bundle", "exec", "bin/worker-health"]
+      interval: 15s
+      timeout: 8s
+      start_period: 30s
+      retries: 3
     command: ["bundle", "exec", "rerun", "--background", "--dir", ".", "--pattern", "**/*.{rb,ru,yml,yaml}", "--ignore", ".git/**,tmp/**,log/**,spec/**", "--", "./bin/sidekiq", "-r", "./config/sidekiq.rb", "-C", "config/sidekiq.yml"]
+
+  critical:
+    <<: *app
+    profiles: [workers]
+    healthcheck: *worker-health
+    command: ["bundle", "exec", "sidekiq", "-r", "./config/sidekiq.rb", "-C", "config/critical.yml"]
+
+  mailpit:
+    profiles: [tools]
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+    mem_limit: 256m
+    cpus: 0.5
+
+  storage-init:
+    profiles: [tools]
+    image: redis:7.4-alpine
+    user: "0:0"
+    entrypoint: ["chown", "65532:65532", "/data"]
+    volumes: ["objects:/data"]
+
+  minio:
+    profiles: [tools]
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: racklocal
+      MINIO_ROOT_PASSWORD: ${LOCAL_S3_SECRET:-}
+    volumes: ["objects:/data"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    mem_limit: 1g
+    cpus: 1
+
+  redisinsight:
+    image: redis/redisinsight:2.70
+    profiles: [tools]
+    ports: ["127.0.0.1:5540:5540"]
+    mem_limit: 768m
+    cpus: 1
 
   k6:
     profiles: ["benchmark"]
@@ -56,5 +111,6 @@ services:
     command: ["run", "/scripts/load.js"]
 
 volumes:
+  objects:
   redis:
   gems:

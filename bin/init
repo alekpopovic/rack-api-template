@@ -1,0 +1,69 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "securerandom"
+require "dotenv"
+require "uri"
+Dir.chdir(File.expand_path("..", __dir__))
+
+def ask(label, default = nil)
+  print "#{label}#{default.nil? ? '' : " [#{default}]"} "
+  reply = $stdin.gets&.strip
+  abort "Input cancelled" unless reply
+  reply.empty? ? default : reply
+end
+
+def enabled(label, default = false)
+  answer = ask(label, default ? "Y/n" : "y/N")
+  return default if ["Y/n", "y/N"].include?(answer)
+  abort "Enter yes or no" unless answer.match?(/\A(y|yes|n|no)\z/i)
+  answer.match?(/\Ay/i)
+end
+
+def https_url(label)
+  value = ask(label)
+  url = URI.parse(value.to_s)
+  abort "Expected an HTTPS URL" unless url.is_a?(URI::HTTPS) && url.host && !url.userinfo && !value.match?(/[\s$#]/)
+  value
+end
+
+name = ask("Application name", "rack-api")
+abort "Use a lower-case application name" unless name.match?(/\A[a-z][a-z0-9-]{0,47}\z/)
+db = enabled("Enable PostgreSQL?", true)
+worker = enabled("Enable Sidekiq?", true)
+jwt = enabled("Require JWT with OIDC discovery?")
+webhooks = db && worker && enabled("Enable webhooks?")
+monitor = enabled("Enable monitoring?")
+s3 = enabled("Enable local S3 and development tools?")
+examples = !enabled("Remove example endpoints?", true)
+abort "The full tools profile requires PostgreSQL and Sidekiq" if s3 && !(db && worker)
+system("bin/setup", "--env-only", exception: true)
+values = Dotenv.parse(".env")
+settings = { "APP_NAME" => name, "COMPOSE_PROJECT_NAME" => name, "EXAMPLES_ENABLED" => examples,
+  "LOCAL_WORKER" => worker, "ENABLE_EXAMPLE_JOBS" => worker && examples, "SIDEKIQ_WEB_ENABLED" => worker,
+  "RECORDS_ENABLED" => db, "JOBS_ENABLED" => db && worker, "JWT_ENABLED" => jwt, "OUTBOX_ENABLED" => webhooks,
+  "BUNDLE_WITH" => db || jwt || s3 ? "integrations" : "", "LOCAL_MODE" => s3 ? "up-full" : db ? "up-db" : "up" }
+if db && values["DATABASE_URL"].to_s.empty?
+  settings["DATABASE_URL"] = "postgres://rack:#{values.fetch('LOCAL_DB_PASSWORD')}@127.0.0.1:#{values.fetch('LOCAL_DB_PORT','5432')}/rack"
+end
+if jwt
+  settings["OIDC_ISSUER"] = https_url("OIDC issuer")
+  audience = ask("OIDC audience", name)
+  abort "Invalid audience" unless audience.match?(%r{\A[\w.:/-]+\z})
+  settings["OIDC_AUDIENCE"] = audience
+end
+if webhooks
+  settings["WEBHOOK_URL"] = https_url("HTTPS webhook URL")
+  settings["WEBHOOK_SECRET"] = SecureRandom.hex(32) if values["WEBHOOK_SECRET"].to_s.empty?
+end
+settings["METRICS_TOKEN"] = monitor ? (values["METRICS_TOKEN"].to_s.empty? ? SecureRandom.hex(32) : values["METRICS_TOKEN"]) : ""
+contents = File.read(".env")
+settings.each do |key, value|
+  line = "#{key}=#{value}"
+  contents << "\n#{line}\n" unless contents.sub!(/^#{key}=.*$/) { line }
+end
+File.write(".env", contents)
+File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `make up` for the #{settings['LOCAL_MODE']} profile.\n\n" \
+  "PostgreSQL #{db}, Sidekiq #{worker}, JWT #{jwt}, webhooks #{webhooks}, monitoring #{monitor}, local S3 #{s3}, examples #{examples}.\n" \
+  "See [operations](docs/operations.md) for service addresses and configuration.\n")
+puts "Generated .env and LOCAL_SETUP.md. Run make up."

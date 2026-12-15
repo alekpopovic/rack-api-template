@@ -16,9 +16,50 @@ if command == "create"
   admin.run("CREATE DATABASE #{admin.literal(Sequel.identifier(name))}") unless admin[:pg_database].first(datname: name)
   exit
 end
+if %w[backup restore console].include?(command)
+  # pg_restore requires a database argument. Keep credentials in PG* variables.
+  uri = URI(url)
+  ENV["PGUSER"] = URI::DEFAULT_PARSER.unescape(uri.user) if uri.user
+  ENV["PGPASSWORD"] = URI::DEFAULT_PARSER.unescape(uri.password) if uri.password
+  uri.password = nil
+  uri.user = nil
+  abort "Use a URL without credentials in query parameters" if URI.decode_www_form(uri.query.to_s).any? { |key, _| key.include?("password") }
+  case command
+  when "console"
+    exec("psql", "-X", "--dbname", uri.to_s)
+  when "backup"
+    File.umask(0o077)
+    path = ENV.fetch("BACKUP_FILE", "tmp/rack-#{Time.now.utc.strftime('%Y%m%d%H%M%S')}.dump")
+    File.open(path, "wx", 0o600) do |file|
+      abort "Backup failed" unless system("pg_dump", "--dbname", uri.to_s, "--format=custom", "--no-owner", out: file)
+    end
+    puts path
+  when "restore"
+    db = RackApi::Database.connect(url)
+    name = db.get(Sequel.function(:current_database))
+    abort "Set CONFIRM_RESTORE to the target database name" unless ENV["CONFIRM_RESTORE"] == name
+    abort "Use a fresh database" unless db.tables.empty?
+    db.disconnect
+    exec("pg_restore", "--single-transaction", "--no-owner", "--no-acl", "--dbname", uri.to_s, File.expand_path(ENV.fetch("BACKUP_FILE")))
+  end
+  exit
+end
 db = RackApi::Database.connect(url)
 version = db.table_exists?(:schema_info) ? db[:schema_info].get(:version) : 0
 case command
+when "analyze"
+  db.run("ANALYZE")
+when "size"
+  puts db.get(Sequel.function(:pg_size_pretty, Sequel.function(:pg_database_size, Sequel.function(:current_database))))
+when "search-index"
+  db.run("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+  RackApi::ResourceTables::ALL.each do |table|
+    source = db.literal(Sequel.identifier(table))
+    db.run("CREATE INDEX CONCURRENTLY IF NOT EXISTS #{table}_search_id ON #{source} USING gin (external_id gin_trgm_ops) WHERE deleted_at IS NULL")
+    db.run("CREATE INDEX CONCURRENTLY IF NOT EXISTS #{table}_search_payload ON #{source} USING gin ((payload::text) gin_trgm_ops) WHERE deleted_at IS NULL")
+  end
+when "key-usage"
+  db[:audit_entries].group(:tenant_id, :key_id).select_group(:tenant_id, :key_id).select_append { max(created_at).as(last_used) }.each { |row| puts JSON.generate(row) }
 when "status"
   puts "Installed migration #{version}"
   Dir["db/migrations/*.rb"].sort.each { |path| puts "#{File.basename(path).to_i <= version ? 'up' : 'down'} #{path}" }
@@ -35,7 +76,7 @@ when "reset", "seed"
   end
   RackApi::Integrations::Records.new(db, tenant: "demo").put("example", { name: "Example" })
 when "history"
-  db[:outbox_events].reverse(:created_at).limit(50).select(:id, :state, :attempts, :created_at).each { |row| puts JSON.generate(row) }
+  db[:outbox_events].reverse(:created_at).limit(50).select(:id, :destination, :state, :attempts, :created_at).each { |row| puts JSON.generate(row) }
   db[:delivery_attempts].where(event_id: id).order(:id).each { |row| puts JSON.generate(row) } if id
 when "replay"
   abort "Expected a completed event ID" unless id && Outbox.new(db).replay(id)

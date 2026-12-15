@@ -18,3 +18,7 @@
 .rspec_status
 
 /.mutant/
+/.kamal/secrets*
+!/.kamal/secrets.example
+/LOCAL_SETUP.md
+*.dump

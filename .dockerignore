@@ -36,3 +36,13 @@ bin/load-image
 bin/test-db
 bin/release-info
 .mutant
+.kamal
+*.dump
+LOCAL_SETUP.md
+Steepfile
+sig
+bin/parallel-tests
+bin/init
+bin/check-extended
+bin/local-bucket
+bin/stack

@@ -3,13 +3,23 @@
 get "health", to: "health#live"
 get "health/live", to: "health#live"
 get "health/ready", to: "health#ready"
-get "examples", to: "examples#show"
-post "examples/validate", to: "examples#validate"
+if @examples_enabled
+  get "examples", to: "examples#show"
+  post "examples/validate", to: "examples#validate"
+end
 scope "/api" do
   namespace :v1 do
-    get "examples", to: "examples#index"
-    post "examples/validate", to: "examples#validate"
+    if @examples_enabled
+      get "examples", to: "examples#index"
+      post "examples/validate", to: "examples#validate"
+    end
+    resources :jobs, only: [:show, :create], format: false do
+      post "cancel", on: :member
+      post "retry", on: :member, action: :retry_job
+    end
     resources :records, only: [:index, :create, :show, :update, :destroy], format: false do
+      post "restore", on: :member
+      delete "purge", on: :member
       post "bulk/create", on: :collection, action: :bulk_create
       post "bulk/update", on: :collection, action: :bulk_update
     end

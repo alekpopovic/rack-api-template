@@ -1,0 +1,20 @@
+x-tools: &tools
+  environment:
+    SMTP_HOST: mailpit
+    SMTP_PORT: 1025
+    MAIL_FROM: local@example.test
+    AWS_ENDPOINT_URL_S3: http://minio:9000
+    AWS_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: racklocal
+    AWS_SECRET_ACCESS_KEY: ${LOCAL_S3_SECRET:?run bin/setup --env-only}
+    S3_BUCKET: rack-local
+services:
+  api: *tools
+  sidekiq: *tools
+  critical: *tools
+  migrate:
+    <<: *tools
+    depends_on:
+      minio:
+        condition: service_started
+    command: ["sh", "-ec", "bundle check || bundle install; bundle exec bin/db migrate; bundle exec bin/local-bucket"]

@@ -7,9 +7,9 @@ require "json"
 require "active_support/inflector"
 
 Dir.chdir(File.expand_path("..", __dir__))
-kind, name = ARGV
-unless ARGV.size == 2 && %w[endpoint service job contract resource].include?(kind) &&
-    name.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
+kind, name, *fields = ARGV
+unless (fields.empty? || kind == "resource") && %w[endpoint service job contract resource migration middleware serializer policy event webhook].include?(kind) &&
+    name&.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
   abort "Usage: bin/generate resource products | endpoint users | service users/create | job send_email | contract create_user"
 end
 
@@ -24,11 +24,66 @@ contract = <<~RUBY
   end
 RUBY
 case kind
+when "migration"
+  version = Dir["db/migrations/*.rb"].map { |file| File.basename(file).to_i }.max + 1
+  if (match = /\Aadd_(.+)_to_(.+)\z/.match(name))
+    body = "alter_table(:#{match[2]}) { add_column :#{match[1]}, String }"
+  else
+    body = "# Add reversible schema changes here."
+  end
+  files[format("db/migrations/%03d_%s.rb", version, name)] = "Sequel.migration do\n  change do\n    #{body}\n  end\nend\n"
+when "middleware"
+  files["lib/rack_api/middleware/#{name}.rb"] = <<~RUBY
+    module RackApi
+      module Middleware
+        class #{klass}
+          def initialize(app)
+            @app = app
+          end
+
+          def call(env)
+            @app.call(env)
+          end
+        end
+      end
+    end
+  RUBY
+when "serializer"
+  files["api/serializers/#{name}_serializer.rb"] = "class #{klass}Serializer < RecordSerializer\nend\n"
+when "policy"
+  files["api/policies/#{name}_policy.rb"] = "class #{klass}Policy < ResourcePolicy\nend\n"
+when "event", "webhook"
+  event = name.sub(/_([^_]+)\z/, '.\1')
+  code = if kind == "event"
+    "RackApi::Events.publish(db, tenant, \"#{event}\", data)"
+  else
+    "subscription.deliver(event_id, data.merge(type: \"#{event}\", schema_version: 1))"
+  end
+  args = kind == "event" ? "db, tenant:, data:" : "subscription, event_id:, data:"
+  files["services/#{name}_#{kind}.rb"] = <<~RUBY
+    class #{klass}#{kind.capitalize} < ApplicationService
+      def call(#{args})
+        #{code}
+      end
+    end
+  RUBY
 when "resource"
+  types = { "string" => "string", "decimal" => "number", "integer" => "integer", "boolean" => "boolean" }
+  examples = { "string" => "sample", "decimal" => 1.5, "integer" => 1, "boolean" => true }
+  properties = {}
+  sample = {}
+  fields.each do |field|
+    key, type = field.split(":", 2)
+    abort "Expected unique name:string, price:decimal, count:integer or active:boolean fields" unless
+      key.match?(/\A[a-z][a-z0-9_]*\z/) && types.key?(type) && !properties.key?(key)
+    properties[key] = { "type" => types.fetch(type) }
+    sample[key] = examples.fetch(type)
+  end
+  literal = ->(hash) { hash.empty? ? "{}" : "{ #{hash.inspect[1...-1]} }" }
   singular = ActiveSupport::Inflector.singularize(name)
   model = ActiveSupport::Inflector.camelize(singular)
   abort "Use a plural resource name" if singular == name || name.length > 32
-  abort "Reserved resource name" if %w[records examples].include?(name) || Object.const_defined?(klass, false)
+  abort "Reserved resource name" if %w[records jobs examples audit_entries batch_jobs job_transitions].include?(name) || Object.const_defined?(klass, false)
   files["repositories/#{singular}_repository.rb"] = <<~RUBY
     class #{model}Repository < RecordRepository
       TABLE = :#{name}
@@ -56,6 +111,7 @@ when "resource"
         module #{klass}
           class #{base}Contract < Dry::Validation::Contract
             json(Records::#{base}Contract.schema)
+            FIELDS = #{literal.call(properties.transform_values { |v| v["type"] })}.freeze
           end
         end
       RUBY
@@ -98,13 +154,13 @@ when "resource"
         allow(settings).to(receive(:records_enabled).and_return(true))
         allow(RackApi::Database).to(receive(:pool).and_return(double))
         repository = instance_double(#{model}Repository)
-        expect(#{model}Repository).to(receive(:new).with(anything, tenant: "default", publish: false).twice.and_return(repository))
-        expect(repository).to(receive(:create).with("example", {}).and_return({ external_id: "example", lock_version: 1 }))
+        expect(#{model}Repository).to(receive(:new).with(anything, tenant: "default", publish: false, settings: settings).twice.and_return(repository))
+        expect(repository).to(receive(:create).with("example", #{literal.call(sample)}).and_return({ external_id: "example", lock_version: 1 }))
         authorize_api
         header "Content-Type", "application/json"
         post "/api/v1/#{name}", "{}"
         expect(last_response.status).to(eq(422))
-        post "/api/v1/#{name}", JSON.generate(external_id: "example", payload: {})
+        post "/api/v1/#{name}", JSON.generate(external_id: "example", payload: #{literal.call(sample)})
         expect(last_response.status).to(eq(201))
       end
     end
@@ -131,6 +187,21 @@ when "resource"
     target = path.sub("/records", "/#{name}")
     abort "Path already documented" if doc["paths"].key?(target)
     doc["paths"][target] = JSON.parse(JSON.generate(operations))
+    next if fields.empty?
+
+    doc["paths"][target].each do |method, operation|
+      next unless operation["requestBody"]
+
+      schema = operation.dig("requestBody", "content", "application/json", "schema")
+      source = doc.dig("components", "schemas", schema.fetch("$ref").split("/").last)
+      body = JSON.parse(JSON.generate(source))
+      row = body.dig("properties", "items", "items") || body
+      row.replace(JSON.parse(JSON.generate(doc.dig("components", "schemas", "NewRecord")))) if row["$ref"]
+      payload = { "type" => "object", "additionalProperties" => false, "properties" => properties }
+      payload["required"] = properties.keys unless method == "patch"
+      row.fetch("properties")["payload"] = payload
+      schema.replace(body)
+    end
   end
 when "endpoint"
   files["contracts/#{name}_contract.rb"] = contract

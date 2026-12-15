@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to the template.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: usecase
+    attributes:
+      label: What task are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What should happen?
+      description: Include an example and any compatibility requirements.
+    validations:
+      required: true

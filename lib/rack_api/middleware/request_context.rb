@@ -30,6 +30,7 @@ module RackApi
             Telemetry.trace("http", { "traceparent" => env["HTTP_TRACEPARENT"] }.compact) { @app.call(env) }
           end
         end
+        Access.audit(env, status)
         if @settings.deprecation && env["PATH_INFO"].start_with?("/api/v1/")
           headers = headers.merge("deprecation" => @settings.deprecation, "sunset" => @settings.sunset)
         end

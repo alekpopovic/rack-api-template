@@ -6,20 +6,35 @@ module Records
       @repository = repository
     end
 
-    private
+    FIELD_TYPES = { "string" => [String], "integer" => [Integer], "number" => [Numeric],
+      "boolean" => [TrueClass, FalseClass] }.freeze
 
-    def validate(input)
+    def validate(input, partial: false)
       result = self.class::CONTRACT.new.call(input)
-      raise RackApi::Errors::ValidationError, result.errors.to_h if result.failure?
+      raise RackApi::Errors::ValidationError, result.errors if result.failure?
 
       unless input.keys.sort == result.to_h.keys.map(&:to_s).sort
         raise RackApi::Errors::ValidationError, { body: ["unexpected fields"] }
       end
 
+      contract = self.class::CONTRACT
+      validate_fields(input.fetch("payload"), contract::FIELDS, partial) if contract.const_defined?(:FIELDS)
+
       # PostgreSQL JSONB cannot store a NUL character.
       if contains_null?(input)
         raise RackApi::Errors::ValidationError, { payload: ["contains unsupported characters"] }
       end
+    end
+
+    private
+
+    def validate_fields(payload, fields, partial)
+      return if fields.empty?
+
+      valid = (payload.keys - fields.keys).empty? && fields.all? do |name, type|
+        (partial && !payload.key?(name)) || FIELD_TYPES.fetch(type).any? { |klass| payload[name].is_a?(klass) }
+      end
+      raise RackApi::Errors::ValidationError, { payload: ["invalid fields or types"] } unless valid
     end
 
     def contains_null?(value)

@@ -1,0 +1,90 @@
+{{- range $role := list "api" "worker" }}
+{{- $name := printf "%s-%s" $.Release.Name $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: {{ $role }}
+          image: {{ $.Values.image | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.secretName }}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          {{- if eq $role "api" }}
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 3000}
+            timeoutSeconds: 8
+          livenessProbe:
+            httpGet: {path: /health/live, port: 3000}
+            initialDelaySeconds: 15
+            timeoutSeconds: 3
+          {{- else }}
+          command: ["bundle", "exec", "sidekiq", "-r", "./config/sidekiq.rb", "-C", "config/sidekiq.yml"]
+          readinessProbe:
+            exec:
+              command: ["bundle", "exec", "bin/worker-health"]
+            periodSeconds: 20
+            timeoutSeconds: 10
+          {{- end }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $.Values.replicas }}
+  maxReplicas: {{ $.Values.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $.Values.targetCPU }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    app: {{ .Release.Name }}-api
+  ports:
+    - port: 80
+      targetPort: 3000

@@ -1,0 +1,11 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "aws-sdk-s3"
+abort "Only for the local MinIO container" unless ENV["AWS_ENDPOINT_URL_S3"] == "http://minio:9000"
+client = Aws::S3::Client.new(force_path_style: true, retry_limit: 2)
+begin
+  client.create_bucket(bucket: ENV.fetch("S3_BUCKET"))
+rescue Aws::S3::Errors::BucketAlreadyOwnedByYou
+  # The persistent development volume already has the bucket.
+end

@@ -2,6 +2,8 @@
 
 if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
   require "json_schemer"
+  require "factory_bot"
+  require_relative "../factories/records"
 
   RSpec.describe("PostgreSQL records", :http) do
     let(:db) { @database }
@@ -50,6 +52,137 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
         schema = contract.ref("#/paths/#{route}/#{last_request.request_method.downcase}/responses/#{status}/content/application~1json/schema")
         expect(schema.validate(json_body).to_a).to(be_empty)
       end
+    end
+
+    it "queues one unique batch, resumes between chunks and isolates history" do
+      allow(settings).to(receive(:jobs_enabled).and_return(true))
+      allow(settings).to(receive(:audit_enabled).and_return(true))
+      allow(RackApi).to(receive(:settings).and_return(settings))
+      url = "/api/v1/jobs"
+      header "Api-Key", nil
+      post url, "{}"
+      check(401)
+      authorize_api
+      post url, JSON.generate(external_ids: [])
+      check(422)
+      post path, JSON.generate(record)
+      ids = ["item"] + 129.times.map { |n| "n#{n}" }
+      post url, JSON.generate(external_ids: ids)
+      check(202)
+      id = json_body.dig("data", "id")
+      post url, JSON.generate(external_ids: ids.reverse)
+      expect(json_body.dig("data", "id")).to(eq(id))
+      batch = BatchRepository.new(db, tenant: "default")
+      expect(batch.step(id)).to(be(true))
+      get "#{url}/#{id}"
+      expect(json_body["data"]["processed"]).to(eq(100))
+      header "Api-Key", "other" * 8
+      get "#{url}/#{id}"
+      check(404)
+      post "#{url}/#{id}/cancel", "{}"
+      check(404)
+      authorize_api
+      ProcessBatchJob.new.perform
+      get "#{url}/#{id}"
+      expect(json_body["data"]).to(include("progress" => 100, "matched" => 1, "state" => "completed"))
+      expect(json_body["data"]["history"].map { |event| event["state"] }).to(eq(["queued", "running", "completed"]))
+      expect(db[:audit_entries].where(tenant_id: "other").count).to(eq(2))
+      expect(db[:audit_entries].first[:key_id]).not_to(eq(settings.api_key))
+      post "#{url}/#{id}/retry", "{}"
+      check(409)
+      post url, JSON.generate(external_ids: ids)
+      id = json_body.dig("data", "id")
+      post "#{url}/#{id}/cancel", "{}"
+      expect(json_body["data"]["state"]).to(eq("cancelled"))
+      expect(batch.step(id)).to(be(false))
+    end
+
+    it "records failed work and lets the owner retry after recovery" do
+      allow(settings).to(receive(:jobs_enabled).and_return(true))
+      jobs = BatchRepository.new(db, tenant: "default")
+      id = jobs.enqueue(["missing"])[:id]
+      db.rename_table(:records, :offline)
+      expect(jobs.step(id)).to(be(false))
+      expect(jobs.show(id)[:state]).to(eq("failed"))
+      db.rename_table(:offline, :records)
+      post "/api/v1/jobs/#{id}/retry", "{}"
+      expect(json_body["data"]["state"]).to(eq("queued"))
+      jobs.step(id)
+      expect(jobs.show(id)[:state]).to(eq("completed"))
+    end
+
+    it "restores or purges only deleted rows at the supplied version" do
+      post path, JSON.generate(record)
+      header "If-Match", '"1"'
+      delete "#{path}/item/purge"
+      check(404)
+      delete "#{path}/item"
+      expect(last_response["etag"]).to(eq('"2"'))
+      post "#{path}/item/restore", "{}"
+      check(412)
+      header "If-Match", '"2"'
+      post "#{path}/item/restore", "{}"
+      check(200)
+      header "If-Match", '"3"'
+      delete "#{path}/item"
+      header "If-Match", '"4"'
+      delete "#{path}/item/purge"
+      check(204)
+      expect(db[:records].count).to(eq(0))
+    end
+
+    it "fans out only subscribed events and respects retry hints" do
+      target = { url: "https://example.test", tenant: "default", events: ["record.created"], secret: SecureRandom.hex }
+      subscriptions = RackApi::Subscriptions.new("WEBHOOK_SUBSCRIPTIONS" =>
+        JSON.generate(a: target, b: target, c: target.merge(tenant: "other"), d: target.merge(events: [])))
+      allow(settings).to(receive(:subscriptions).and_return(subscriptions))
+      post path, JSON.generate(record)
+      expect(db[:outbox_events].order(:destination).select_map(:destination)).to(eq(["a", "b"]))
+      expect(db[:outbox_events].first[:payload]["schema_version"]).to(eq(1))
+      allow(webhook).to(receive(:deliver).and_raise(RackApi::Integrations::Webhook::RetryLater.new("900")))
+      Outbox.new(db).dispatch(webhook)
+      expect(db[:outbox_events].max(:available_at)).to(be > Time.now + 890)
+    end
+
+    it "keeps bulk query counts bounded and preserves order and tenant data" do
+      inputs = FactoryBot.build_list(:record_input, 100).map(&:stringify_keys)
+      repo = RecordRepository.new(db, tenant: "a")
+      another = RecordRepository.new(db, tenant: "b")
+      another.create(inputs.first["external_id"], {})
+      Thread.current[:rack_sql] = 0
+      10.times do |n|
+        rows = inputs.map { |item| item.merge("external_id" => "#{n}_#{item["external_id"]}") }
+        repo.bulk(rows, update: false)
+      end
+      expect(Thread.current[:rack_sql]).to(be < 60)
+      repo.bulk(inputs, update: false)
+      items = inputs.reverse.map { |input| input.merge("lock_version" => 1, "payload" => { "id" => input["external_id"] }) }
+      Thread.current[:rack_sql] = 0
+      rows = repo.bulk(items, update: true)
+      expect(Thread.current[:rack_sql]).to(be < 10)
+      expect(rows.map { |row| row[:payload]["id"] }).to(eq(items.pluck("external_id")))
+      expect(another.find(inputs.first["external_id"])[:lock_version]).to(eq(1))
+      expect { repo.bulk(items, update: true) }.to(raise_error(RackApi::Errors::RequestError))
+      expect { repo.bulk(inputs, update: false) }.to(raise_error(RackApi::Errors::RequestError))
+    ensure
+      Thread.current[:rack_sql] = nil
+    end
+
+    it "rolls back application and outbox rows after a connection is lost" do
+      repo = RecordRepository.new(db, tenant: "a", publish: true)
+      admin = RackApi::Database.connect(ENV.fetch("TEST_DATABASE_URL"))
+      expect do
+        db.transaction do
+          repo.create("interrupted", {})
+          pid = db.get(Sequel.function(:pg_backend_pid))
+          admin.get(Sequel.function(:pg_terminate_backend, pid))
+          db.get(1)
+        end
+      end.to(raise_error(Sequel::DatabaseError))
+      expect(repo.find("interrupted")).to(be_nil)
+      expect(db[:outbox_events].count).to(eq(0))
+    ensure
+      admin&.disconnect
     end
 
     it "rolls the migrations back and upgrades existing JSON" do

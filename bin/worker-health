@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+require "sidekiq/api"
+require "socket"
+
+exit(Sidekiq::ProcessSet.new(false).any? do |process|
+  process["hostname"] == Socket.gethostname && Time.now.to_f - process["beat"].to_f < 30
+end)

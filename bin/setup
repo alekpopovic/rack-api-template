@@ -8,7 +8,7 @@ root = File.expand_path("..", __dir__)
 path = File.join(root, ".env")
 FileUtils.cp(File.join(root, ".env.example"), path) unless File.exist?(path)
 contents = File.read(path)
-%w[CLIENT_API_KEY SIDEKIQ_WEB_SESSION_SECRET].each do |name|
+%w[CLIENT_API_KEY SIDEKIQ_WEB_SESSION_SECRET LOCAL_DB_PASSWORD LOCAL_S3_SECRET].each do |name|
   pattern = /^#{name}=(.*)$/
   current = contents.match(pattern)&.captures&.first.to_s.strip
   next unless ["", '""', "''"].include?(current)
