@@ -1,0 +1,9 @@
+{
+  "engine": {"type":"redis","redis":{"address":"redis://redis:6379/3"}},
+  "client": {"allowed_origins":["http://localhost:5173"]},
+  "sse":{"enabled":true},
+  "channel":{"namespaces":[
+    {"name":"tenant","presence":true,"allow_presence_for_subscriber":true},
+    {"name":"personal"}
+  ]}
+}

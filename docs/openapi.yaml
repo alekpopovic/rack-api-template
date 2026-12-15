@@ -5,6 +5,33 @@ info:
 security:
 - ApiKey: []
 paths:
+  /api/v1/realtime:
+    get:
+      summary: Issue a short-lived token for the current tenant and subject
+      responses:
+        '200':
+          description: Private realtime connection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  meta: {type: object}
+                  data:
+                    type: object
+                    required: [token, expires_at]
+                    properties:
+                      token: {type: string}
+                      expires_at: {type: integer}
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
   /health:
     get:
       summary: Check liveness

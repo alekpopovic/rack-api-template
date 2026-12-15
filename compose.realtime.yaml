@@ -1,0 +1,12 @@
+services:
+  realtime:
+    image: centrifugo/centrifugo:v6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
+    command: ["centrifugo", "-c", "/config.json"]
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY:?supply signing secret}
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_HTTP_API_KEY:?supply private API key}
+    volumes: ["./ops/centrifugo.json:/config.json:ro"]
+    ports: ["127.0.0.1:8100:8000"]
+    depends_on:
+      redis:
+        condition: service_healthy

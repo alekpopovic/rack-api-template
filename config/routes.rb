@@ -9,6 +9,7 @@ if @examples_enabled
 end
 scope "/api" do
   namespace :v1 do
+    get "realtime", to: "realtime#show"
     if @examples_enabled
       get "examples", to: "examples#index"
       post "examples/validate", to: "examples#validate"

@@ -16,7 +16,7 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
@@ -205,6 +205,7 @@ module RackApi
     end
 
     def validate_http!
+      @realtime_key = required("CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY", minimum: 32) if boolean("REALTIME_ENABLED", false)
       if @jwt_enabled
         required("OIDC_ISSUER")
         required("OIDC_AUDIENCE")
