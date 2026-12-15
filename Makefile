@@ -146,7 +146,7 @@ deploy-check:
 	@mkdir -p tmp
 	helm lint ops/chart
 	helm template rack-api ops/chart > tmp/rendered.yaml
-	diff -u ops/kubernetes.yaml tmp/rendered.yaml
+	bin/compare-manifests ops/kubernetes.yaml tmp/rendered.yaml
 
 .PHONY: init
 init:
@@ -234,6 +234,7 @@ test-failover:
 	bin/test-failover
 
 release-check: verify package site
+	bin/test-upgrade
 
 .PHONY: test-browser test-spike test-stress test-matrix
 test-browser:
@@ -248,3 +249,7 @@ test-matrix: build
 	  echo "workers=$$workers yjit=$$jit gc=$$gc"; \
 	  WORKERS=$$workers YJIT=$$jit GC_FACTOR=$$gc bin/load-image "$(IMAGE)"; \
 	done; done; done
+
+.PHONY: test-cluster
+test-cluster: build-extended
+	bin/test-cluster "$(IMAGE)-extended"

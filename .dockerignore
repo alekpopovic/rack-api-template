@@ -62,3 +62,9 @@ bin/memory-check
 bin/site
 examples
 tenant-*.jsonl
+bin/test-cluster
+bin/test-failover
+bin/upgrade-template
+bin/test-upgrade
+bin/compare-manifests
+bin/check-deploy

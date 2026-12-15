@@ -34,12 +34,14 @@ canvas{width:100%;height:95px}form{margin-bottom:12px}
 <div class="row"><h2>Recent activity</h2><a class="more" href="/admin/audit">View audit log →</a></div>
 <% rows=stats[:recent] %>
 <% end %>
+<% if page=="attempts" %><form><label>Event ID<input name="event_id"></label><button>Search</button></form><% end %>
 <% if page=="audit" %><form><label>Client<input name="tenant"></label><label>Request ID<input name="request_id"></label><label>Operation<input name="operation"></label><label>Status<input type="number" name="status"></label><button>Search</button><button name="format" value="csv">CSV</button><button name="format" value="json">JSON</button></form><% end %>
 <section><% if rows.empty? %><p>No entries yet.</p><% else %>
 <table><thead><tr><% rows.first.keys.each do |key| %><th><%= escape.call(key.to_s.tr("_"," ")) %></th><% end %></tr></thead>
 <tbody><% rows.each do |row| %><tr><% row.values.each do |value| %><td><%= escape.call(value.to_s) %></td><% end %></tr><% end %></tbody></table><% end %></section>
 <% unless forms.empty? %><h2>Actions</h2>
 <% if page=="clients" %><p>Suspend revokes all managed keys for the client. Configuration file keys remain active.</p><% end %>
+<% if page=="keys" %><p>Enter scopes like records:read,records:update or * for all permissions within the selected role.</p><% end %>
 <% forms.each do |action, fields| %><section><form method="post">
 <input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="<%= action %>">
 <% fields.each do |field| %><label><%= field.capitalize %>

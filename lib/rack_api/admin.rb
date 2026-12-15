@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs failed schedules webhooks audit flags database queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview clients keys jobs failed schedules webhooks attempts audit flags database queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
@@ -192,7 +192,12 @@ module RackApi
       when "jobs", "failed"
         jobs = db[:batch_jobs]
         jobs = jobs.where(state: "failed") if page == "failed"
-        jobs.select(:id, :tenant_id, :state, :paused, :depends_on, :processed, :matched, :updated_at).reverse(:updated_at).limit(100).all
+        jobs.select(:id, :tenant_id, :state, :paused, :depends_on, :processed, :matched,
+          Sequel.function(:jsonb_array_length, :items).as(:total), :updated_at).reverse(:updated_at).limit(100).all
+      when "attempts"
+        attempts = db[:delivery_attempts]
+        attempts = attempts.where(event_id: filters["event_id"]) if filters["event_id"].present?
+        attempts.reverse(:id).limit(100).all
       when "webhooks"
         db[:outbox_events].select(:id, :destination, :state, :attempts, :available_at).reverse(:created_at).limit(100).all
       when "audit"

@@ -51,3 +51,5 @@ module RackApi
 
   @loader.eager_load if @settings.production?
 end
+
+Dir[File.join(RackApi::ROOT, "config/plugins/*.rb")].sort.each { |path| require path }

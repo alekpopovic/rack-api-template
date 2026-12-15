@@ -52,6 +52,7 @@ module RackApi
           headers, body = problem(env, status, headers, body)
         end
         Access.audit(env, status)
+        Plugins.emit(status: status, duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2))
         if @settings.deprecation && env["PATH_INFO"].start_with?("/api/v1/")
           headers = headers.merge("deprecation" => @settings.deprecation, "sunset" => @settings.sunset)
         end

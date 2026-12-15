@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -eu
+script="$PWD/bin/upgrade-template"
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+cd "$dir"
+git init -q
+git config user.name tester
+git config user.email test@example.invalid
+echo before > managed
+git add managed; git commit -qm initial
+base=$(git rev-parse HEAD)
+echo after > managed
+git commit -qam upstream
+next=$(git rev-parse HEAD)
+git switch -qc app "$base"
+echo keep >custom; git add custom; git commit -qm app
+"$script" "$base" "$next"
+test "$(cat managed)" = before
+"$script" "$base" "$next" --apply
+test "$(cat managed)" = after
+test "$(cat custom)" = keep
+git switch -qc conflict "$base" --discard-changes
+echo conflict >managed
+git commit -qam conflict
+if "$script" "$base" "$next"; then echo "Conflict not detected"; exit 1; fi
+test "$(cat managed)" = conflict

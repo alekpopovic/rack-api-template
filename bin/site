@@ -15,7 +15,10 @@ FileUtils.mkdir_p(root)
 doc = YAML.safe_load_file("docs/openapi.yaml")
 File.write("#{root}/openapi.json", JSON.generate(doc))
 File.write("#{root}/playground.html", File.read("docs/index.html").gsub("/openapi.json","./openapi.json").sub("validatorUrl: null","validatorUrl: null, supportedSubmitMethods: []"))
-pages = ["README.md", "ARCHITECTURE.md", "docs/operations.md", "docs/platform.md","CONTRIBUTING.md","SECURITY.md","CHANGELOG.md"]
+pages = ["README.md", "ARCHITECTURE.md", "docs/operations.md", "docs/platform.md","docs/upgrades.md","CONTRIBUTING.md","SECURITY.md","CHANGELOG.md"]
+index = pages.to_h { |path| [File.basename(path, ".md"), File.read(path).gsub(/\s+/, " ")] }
+File.write("#{root}/search.js", "window.guideIndex = #{JSON.generate(index)};")
+FileUtils.cp("docs/guide.js", root)
 links = pages.map { |path| %(<a href="#{File.basename(path,".md")}.html">#{File.basename(path,".md")}</a>) }.join(" · ")
 pages.each do |path|
   filename = File.basename(path,".md")
@@ -25,6 +28,13 @@ pages.each do |path|
     <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Rack API · #{filename}</title><style>body{max-width:1100px;margin:2rem auto;padding:1rem;font:16px/1.6 system-ui;color:#123530}a{color:#086853}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     <nav>#{links} · <a href="playground.html">OpenAPI</a> · <a href="clients/rack.postman_collection.json">Postman</a></nav>
+    <p><label>Search guides <input type="search" id="search"></label></p>
+    <div id="results" aria-live="polite"></div>
+    <details><summary>Run the local tutorial</summary>
+    <p>Run each command from your project root. Docker and Ruby are required.</p>
+    <pre id="command" aria-live="polite"></pre>
+    <button id="previous">Previous</button> <span id="position"></span> <button id="next">Next</button></details>
+    <script src="search.js"></script><script src="guide.js" defer></script>
     <article>#{content}</article></html>
   HTML
   File.write("#{root}/#{filename}.html",page)

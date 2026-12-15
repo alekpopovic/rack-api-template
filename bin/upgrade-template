@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# -ge 2 && $# -le 3 && ${3:---check} =~ ^--(check|apply)$ ]] || { echo "Usage: bin/upgrade-template OLD NEW [--apply]"; exit 2; }
+old=$(git rev-parse --verify --end-of-options "$1^{commit}")
+new=$(git rev-parse --verify --end-of-options "$2^{commit}")
+git merge-base --is-ancestor "$old" "$new"
+git diff --quiet && git diff --cached --quiet || { echo "Commit local work before upgrading"; exit 1; }
+paths=(. ':(exclude).github/**' ':(exclude).agents/**' ':(exclude).codex/**' ':(exclude).kamal/**' ':(exclude)cli/**' ':(exclude)AGENTS.md')
+patch=$(mktemp)
+trap 'rm -f "$patch" "$patch.index" "$patch.index.lock"' EXIT
+git diff --binary --full-index "$old" "$new" -- "${paths[@]}" >"$patch"
+if [[ ! -s $patch ]]; then echo "Already current"; exit; fi
+git apply --stat "$patch"
+git apply --check --3way "$patch"
+(
+  export GIT_INDEX_FILE="$patch.index"
+  git read-tree HEAD
+  git apply --cached --3way "$patch"
+  [[ -z $(git ls-files -u) ]] || { echo "Conflicting changes"; exit 1; }
+)
+if [[ ${3:-} == --apply ]]; then
+  git apply --3way "$patch"
+  git diff --cached --check
+fi

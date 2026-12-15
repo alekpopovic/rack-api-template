@@ -23,7 +23,7 @@ when "token"
   require "jwt"
   require "openssl"
   key = OpenSSL::PKey::RSA.new(File.read("tmp/platform/issuer.key"))
-  scopes = %w[examples:read examples:validate records:read records:update records:create records:delete records:purge records:restore jobs:create jobs:read jobs:cancel jobs:retry]
+  scopes = %w[examples:read examples:validate records:read records:update records:upsert records:create records:delete records:purge records:restore jobs:create jobs:read jobs:cancel jobs:retry]
   claims = {tenant_id:"default", sub:"local", exp:Time.now.to_i + 900, iss:"https://local.example.test", aud:"rack-api", scope:scopes.join(" ")}
   token = JWT.encode(claims, key, "RS256")
   File.write("tmp/platform/headers", "Api-Key: #{config.fetch('CLIENT_API_KEY')}\nAuthorization: Bearer #{token}\n")

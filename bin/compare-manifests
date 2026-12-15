@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+
+def resources(path)
+  entries = File.read(path).split(/^---[ \t]*$/).filter_map { |text| YAML.safe_load(text) }
+  result = entries.to_h do |entry|
+    metadata = entry.fetch("metadata")
+    [[entry.fetch("apiVersion"), entry.fetch("kind"), metadata["namespace"], metadata.fetch("name")], entry]
+  end
+  abort "Empty or duplicate resources in #{path}" if result.empty? || result.size != entries.size
+  result
+end
+
+expected, rendered = ARGV.map { |path| resources(path) }
+changes = (expected.keys | rendered.keys).reject { |id| expected[id] == rendered[id] }
+abort "Deployment drift in #{changes.map { |id| id.compact.join("/") }.join(", ")}" unless changes.empty?

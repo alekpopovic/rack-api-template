@@ -23,6 +23,8 @@ YAML.safe_load_file("docs/openapi.yaml").fetch("paths").each do |path, methods|
       body = case path
       when /validate$/ then {email:"user@example.test",password:"{{password}}"}
       when /jobs$/ then {external_ids:["demo"]}
+      when %r{/bulk/delete$} then {items:[{external_id:"demo",lock_version:1}]}
+      when %r{/bulk/update$} then {items:[{external_id:"demo",lock_version:1,payload:{}}]}
       when /bulk/ then {items:[{external_id:"demo",payload:{}}]}
       else verb=="post" ? {external_id:"demo",payload:{}} : {payload:{}}
       end
