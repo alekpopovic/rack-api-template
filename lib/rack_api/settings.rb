@@ -16,10 +16,11 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @priorities = limits("TENANT_PRIORITIES")
       @field_cipher = FieldCipher.new(@env["FIELD_KEYRING_FILE"].presence, @env.fetch("ENCRYPTED_FIELDS", "").split(","))
       @admin_idle = integer("ADMIN_IDLE_SECONDS", 1800, 60..86_400)
       @cache_nodes = @env.fetch("CACHE_CLUSTER_NODES", "").split(",")

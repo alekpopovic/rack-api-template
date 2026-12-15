@@ -54,6 +54,16 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "previews cron, adds edges and cancels selected jobs atomically" do
+      allow(settings).to(receive(:admin_write).and_return(true))
+      admin = Management::Execute.new(db, settings)
+      expect(admin.call(action: "preview", cron: "0 * * * *").size).to(eq(5))
+      first = BatchRepository.new(db, tenant: "demo").enqueue(["one"])[:id]
+      child = admin.call(tenant: "demo", action: "chain", id: "two", ids: first, condition: "completed")
+      admin.call(tenant: "demo", action: "cancel_many", ids: [first, child[:id]].join(","))
+      expect(db[:batch_jobs].where(state: "cancelled").count).to(eq(2))
+    end
+
     it "samples table growth, locks and bounded query plans" do
       stats = RackApi::Diagnostics.new(db)
       2.times { stats.snapshot }

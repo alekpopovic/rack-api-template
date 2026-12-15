@@ -5,7 +5,9 @@ module Management
     class Contract < Dry::Validation::Contract
       json do
         config.validate_keys = true
-        required(:action).filled(:string, included_in?: %w[limits schedule unschedule pause resume suspend issue rotate revoke cancel retry replay flag invalidate])
+        required(:action).filled(:string, included_in?: %w[chain preview cancel_many retry_many limits schedule unschedule pause resume suspend issue rotate revoke cancel retry replay flag invalidate])
+        optional(:ids).filled(:string, format?: /\A[a-f0-9-]{36}(?:,[a-f0-9-]{36}){0,19}\z/)
+        optional(:condition).filled(:string, included_in?: %w[completed failed always])
         optional(:cron).filled(:string, max_size?: 100)
         optional(:slots).filled(:string, format?: /\A[1-9]\d?\z/)
         optional(:per_minute).filled(:string, format?: /\A[1-9]\d{0,4}\z/)
@@ -44,6 +46,20 @@ module Management
         enabled = values.fetch(:enabled) == "true"
         @db[:feature_flags].insert_conflict(target: :name, update: { enabled: enabled }).insert(name: values.fetch(:id), enabled: enabled)
         { enabled: enabled }
+      when "preview"
+        require "fugit"
+        cron = Fugit::Cron.parse(values.fetch(:cron))
+        raise ArgumentError unless cron
+
+        date = Time.now
+        Array.new(5) { date = cron.next_time(date).to_t }
+      when "chain", "cancel_many", "retry_many"
+        repository = BatchRepository.new(@db, tenant: values.fetch(:tenant))
+        ids = values.fetch(:ids).split(",").uniq.sort
+        if action == "chain"
+          return repository.enqueue([values.fetch(:id)], parents: ids, on_parent: values.fetch(:condition))
+        end
+        @db.transaction { ids.map { |id| repository.transition(id, action == "cancel_many" ? :cancel : :retry) } }
       when "limits"
         options = { slots: values.fetch(:slots).to_i, per_minute: values.fetch(:per_minute).to_i }
         @db[:batch_limits].insert_conflict(target: :tenant_id, update: options).insert(options.merge(tenant_id: values.fetch(:tenant)))

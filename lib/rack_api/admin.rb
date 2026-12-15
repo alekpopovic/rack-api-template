@@ -4,18 +4,19 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs failed schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview clients keys jobs failed history schedules webhooks attempts audit flags database tables locks queries indexes backups edges cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role scopes], "rotate" => ["id"], "revoke" => ["id"] },
+      "edges" => { "chain" => %w[tenant id ids condition] },
       "failed" => { "retry" => %w[tenant id] },
-      "schedules" => { "schedule" => %w[tenant id cron], "unschedule" => %w[tenant id], "limits" => %w[tenant slots per_minute] },
-      "jobs" => { "pause" => %w[tenant id], "resume" => %w[tenant id], "cancel" => %w[tenant id], "retry" => %w[tenant id] },
+      "schedules" => { "preview" => ["cron"], "schedule" => %w[tenant id cron], "unschedule" => %w[tenant id], "limits" => %w[tenant slots per_minute] },
+      "jobs" => { "cancel_many" => %w[tenant ids], "retry_many" => %w[tenant ids], "pause" => %w[tenant id], "resume" => %w[tenant id], "cancel" => %w[tenant id], "retry" => %w[tenant id] },
       "webhooks" => { "replay" => ["id"] },
       "flags" => { "flag" => %w[id enabled] },
       "cache" => { "invalidate" => %w[tenant id] },
     }.freeze
-    CHOICES = { "role" => %w[reader editor admin], "enabled" => %w[true false] }.freeze
+    CHOICES = { "condition" => %w[completed failed always], "role" => %w[reader editor admin], "enabled" => %w[true false] }.freeze
 
     class << self
       def build(settings)
@@ -171,6 +172,8 @@ module RackApi
 
     def records(db, page, filters)
       case page
+      when "history"
+        db[:job_transitions].reverse(:id).limit(100).all
       when "edges"
         db[:job_edges].order(:child).limit(100).all
       when "tables"
@@ -197,7 +200,8 @@ module RackApi
         jobs = db[:batch_jobs]
         jobs = jobs.where(state: "failed") if page == "failed"
         jobs.select(:id, :tenant_id, :state, :paused, :depends_on, :processed, :matched,
-          Sequel.function(:jsonb_array_length, :items).as(:total), :updated_at).reverse(:updated_at).limit(100).all
+          Sequel.function(:jsonb_array_length, :items).as(:total),
+          Sequel.lit("ceil(extract(epoch from now()-created_at)*(jsonb_array_length(items)-processed)/nullif(processed,0)) AS eta_seconds"), :updated_at).reverse(:updated_at).limit(100).all
       when "attempts"
         attempts = db[:delivery_attempts]
         attempts = attempts.where(event_id: filters["event_id"]) if filters["event_id"].present?

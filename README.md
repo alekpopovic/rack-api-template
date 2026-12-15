@@ -381,3 +381,6 @@ Run `bin/module list`, `bin/module install jobs`, `bin/module doctor` or `bin/mo
 
 ### PostgreSQL diagnostics
 The operations job samples relation sizes with 90 days of retention. Admin Tables compares with the previous sample. Review scans together with index statistics since the last reset. Locks includes cumulative deadlocks. Queries flags high mean latency using SLOW_SQL_MS. Run bin/check-migrations for structural checks and make test-contract for actual migration round trips. Only use RACK_ENV=test with an isolated DATABASE_URL for bundle exec bin/db explain.
+
+### Batch operations
+TENANT_PRIORITIES adds per-client weights to job priority. Pollers prefer work untouched for five minutes and resume from the last committed chunk. Use the KEDA worker scaler in ops/chart with Prometheus for dynamic replicas. Admin Edges builds a dependent job from selected nodes. Schedules previews five occurrences. Jobs accepts atomic group operations and estimates remaining time from elapsed time and completed items.

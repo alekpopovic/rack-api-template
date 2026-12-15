@@ -13,7 +13,10 @@ class ProcessBatchJob < ApplicationJob
     ready = db[:batch_jobs].where(state: BatchRepository::ACTIVE, paused: false).exclude(id: blocked)
       .where(Sequel.|({ run_at: nil }, Sequel[:run_at] <= Time.now))
       .where(Sequel.|({ depends_on: nil }, Sequel.~(depends_on: parents)))
-    ready.order(Sequel.desc(:priority), :updated_at).limit(20).select(:id, :tenant_id).each do |row|
+    weights = RackApi.settings.priorities
+    score = weights.empty? ? Sequel[:priority] : Sequel[:priority] + Sequel.case(weights, 0, :tenant_id)
+    overdue = Sequel.case([[Sequel[:updated_at] < Time.now - 300, 1]], 0)
+    ready.order(Sequel.desc(overdue), Sequel.desc(score), :updated_at).limit(20).select(:id, :tenant_id).each do |row|
       repository = BatchRepository.new(db, tenant: row[:tenant_id])
       10.times { break unless repository.step(row[:id]) }
     end
