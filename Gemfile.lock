@@ -374,6 +374,7 @@ DEPENDENCIES
   bundler-audit
   cgi
   connection_pool (~> 2.5)
+  csv
   debug
   dotenv
   dry-validation

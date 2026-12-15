@@ -46,6 +46,7 @@ module CheckApiKey
     if settings.jwt_enabled && !token
       claims = RackApi::Integrations::Identity.configured.authorize!(request.authorization, :allowed?,
         { tenant_id: client, scope: scope }, policy: ScopePolicy)
+      request.set_header("rack_api.scopes", claims["scope"].to_s.split)
       request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end
     settings.plans[client]&.charge(settings.app_name)

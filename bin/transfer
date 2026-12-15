@@ -1,0 +1,23 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+require "aws-sdk-s3"
+action, tenant, file = ARGV
+abort "Usage: bin/transfer sign|export CLIENT csv|json or import CLIENT UUID.ext" unless tenant&.match?(/\A[\w-]{1,64}\z/)
+abort "Wrong deployment" if RackApi.settings.dedicated_tenant && tenant != RackApi.settings.dedicated_tenant
+if action == "import"
+  abort "Expected UUID.csv or UUID.json" unless file&.match?(/\A[a-f0-9-]{36}\.(csv|json)\z/)
+else
+  abort "Expected sign/export and csv/json" unless %w[sign export].include?(action) && %w[csv json].include?(file)
+  file = "#{SecureRandom.uuid}.#{file}"
+end
+key = "#{tenant}/#{file}"
+if action == "sign"
+  client = Aws::S3::Client.new(force_path_style: ENV.key?("AWS_ENDPOINT_URL_S3"))
+  url = Aws::S3::Presigner.new(client: client).presigned_url(:put_object, bucket: ENV.fetch("S3_BUCKET"), key: key, expires_in: 300)
+  File.open("tmp/#{file}.url", File::WRONLY | File::CREAT | File::EXCL, 0o600) { |out| out.write(url) }
+else
+  puts TransferRecordsJob.perform_async(tenant, action, key)
+end
+puts file

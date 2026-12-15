@@ -120,6 +120,7 @@ when "resource"
   files["repositories/#{singular}_repository.rb"] = <<~RUBY
     class #{model}Repository < RecordRepository
       TABLE = :#{name}
+      RELATIONS = #{references.transform_values(&:to_sym).inspect}.freeze
     end
   RUBY
   files["api/controllers/v1/#{name}_controller.rb"] = <<~RUBY
@@ -228,6 +229,7 @@ when "resource"
     next if fields.empty?
 
     doc["paths"][target].each do |method, operation|
+      next if path.end_with?("/bulk/delete")
       next unless operation["requestBody"]
 
       schema = operation.dig("requestBody", "content", "application/json", "schema")

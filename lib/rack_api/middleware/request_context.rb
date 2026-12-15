@@ -12,6 +12,21 @@ module RackApi
         @logger = logger
       end
 
+      def problem(env, status, headers, original)
+        buffer = +""
+        original.each { |part| buffer << part }
+        payload = JSON.parse(buffer)
+        language = env["HTTP_ACCEPT_LANGUAGE"].to_s.start_with?("sr") ? "sr" : "en"
+        titles = { 400 => "Neispravan zahtev", 401 => "Potrebna je prijava", 403 => "Zabranjen pristup",
+          404 => "Nije pronađeno", 422 => "Neispravni podaci", 429 => "Previše zahteva" }
+        title = language == "sr" ? titles.fetch(status, "Greška") : Rack::Utils::HTTP_STATUS_CODES.fetch(status, "Error")
+        data = payload.merge(type: "about:blank", title: title, status: status)
+        [headers.except("content-length").merge("content-type" => "application/problem+json", "content-language" => language,
+          "cache-control" => "no-store"), [JSON.generate(data)]]
+      ensure
+        original.close if original.respond_to?(:close)
+      end
+
       def call(env)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         supplied_id = env["HTTP_X_REQUEST_ID"].to_s
@@ -31,6 +46,10 @@ module RackApi
           Sidekiq::Context.with(request_id: request_id) do
             Telemetry.trace("http", { "traceparent" => env["HTTP_TRACEPARENT"] }.compact) { @app.call(env) }
           end
+        end
+        if status >= 400 && headers["content-type"].to_s.start_with?("application/json") && body.respond_to?(:each) &&
+            env["HTTP_ACCEPT"].to_s.split(",").map(&:strip).include?("application/problem+json")
+          headers, body = problem(env, status, headers, body)
         end
         Access.audit(env, status)
         if @settings.deprecation && env["PATH_INFO"].start_with?("/api/v1/")

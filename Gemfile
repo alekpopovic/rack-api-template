@@ -47,6 +47,7 @@ group :integrations, optional: true do
   gem "jwt"
   gem "pundit"
   gem "aws-sdk-s3"
+  gem "csv"
   gem "mail"
   gem "faraday"
   gem "flipper"

@@ -14,12 +14,29 @@ module V1
       raise RackApi::Errors::ValidationError, query.errors.to_h if query.failure?
 
       options = { limit: 25 }.merge(query.to_h)
+      fields = options.delete(:fields)&.split(",")&.map(&:to_sym)
+      relation = options.delete(:include)
+      scope = "#{self.class::REPOSITORY::RELATIONS[relation]}:read"
+      scopes = request.get_header("rack_api.scopes")
+      if relation && (!request.get_header("rack_api.key").allowed?(scope) || (scopes && !scopes.include?(scope)))
+        raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
+      end
       rows = @repository.list(**options)
       if rows.size > options[:limit]
         rows.pop
         cursor = rows.last[:id]
       end
-      render_collection(rows.map { |row| serialize(row) }, pagination: { limit: options[:limit], next_cursor: cursor })
+      related = @repository.related(rows, relation) if relation
+      data = rows.map do |row|
+        item = serialize(row)
+        item = item.slice(*fields) if fields
+        if related
+          target = related[row[:payload][relation]]
+          item[:included] = target && RecordSerializer.call(target)
+        end
+        item
+      end
+      render_collection(data, pagination: { limit: options[:limit], next_cursor: cursor })
     end
 
     def show
@@ -57,6 +74,31 @@ module V1
     def bulk_create
       service = self.class::SERVICES::Create.new(@repository)
       bulk(update: false) { |item| service.validate(item) }
+    end
+
+    def bulk_upsert
+      service = self.class::SERVICES::Create.new(@repository)
+      items = batch_items
+      items.each { |item| service.validate(item) }
+      rows = @repository.transaction do
+        items.map { |item| serialize(@repository.create(item["external_id"], item["payload"], upsert: true)) }
+      end
+      render_success(rows)
+    end
+
+    def bulk_delete
+      items = batch_items
+      service = self.class::SERVICES::Delete.new(@repository)
+      rows = @repository.transaction do
+        items.map do |item|
+          unless item.keys.sort == %w[external_id lock_version] && item["external_id"].is_a?(String) &&
+              Records::CreateContract::ID.match?(item["external_id"]) && item["lock_version"].is_a?(Integer) && item["lock_version"].positive?
+            raise RackApi::Errors::ValidationError, { items: ["require external_id and lock_version"] }
+          end
+          serialize(service.call(id: item["external_id"], version: item["lock_version"]))
+        end
+      end
+      render_success(rows)
     end
 
     def bulk_update
@@ -106,12 +148,17 @@ module V1
       value.delete('"').to_i
     end
 
-    def bulk(update:)
+    def batch_items
       input = request.request_parameters
       items = input["items"]
       unless input.keys == ["items"] && items.is_a?(Array) && items.size.between?(1, 100) && items.all?(Hash)
         raise RackApi::Errors::ValidationError, { items: ["must contain 1 to 100 objects"] }
       end
+      items
+    end
+
+    def bulk(update:)
+      items = batch_items
       items.each { |item| yield(item) }
       rows = @repository.bulk(items, update: update).map { |row| serialize(row) }
       render_success(rows)

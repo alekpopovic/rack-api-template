@@ -2,6 +2,7 @@
 
 class RecordRepository
   TABLE = :records
+  RELATIONS = {}.freeze
 
   def initialize(db, tenant:, publish: false, settings: RackApi.settings)
     raise ArgumentError, "Missing tenant" unless tenant.is_a?(String) && !tenant.empty?
@@ -18,9 +19,15 @@ class RecordRepository
     @db.transaction(&block)
   end
 
-  def list(limit:, cursor: nil, sort: "asc", q: nil, external_id: nil)
+  def list(limit:, cursor: nil, sort: "asc", q: nil, external_id: nil, gt: nil, lt: nil, search: nil, **filters)
     rows = @rows
     rows = rows.where(external_id: external_id) if external_id
+    rows = rows.where(Sequel[:id] > gt) if gt
+    rows = rows.where(Sequel[:id] < lt) if lt
+    rows = rows.where(external_id: filters[:in].split(",")) if filters[:in]
+    if search
+      rows = rows.where(Sequel.lit("to_tsvector('simple', external_id || ' ' || payload::text) @@ plainto_tsquery('simple', ?)", search))
+    end
     if q
       pattern = "%#{rows.escape_like(q)}%"
       rows = rows.where(Sequel.ilike(:external_id, pattern) | Sequel.ilike(Sequel.cast(:payload, :text), pattern))
@@ -28,6 +35,14 @@ class RecordRepository
     descending = sort == "desc"
     rows = rows.where(descending ? Sequel[:id] < cursor : Sequel[:id] > cursor) if cursor
     rows.order(descending ? Sequel.desc(:id) : :id).limit(limit + 1).all
+  end
+
+  def related(rows, field)
+    target = self.class::RELATIONS[field]
+    raise RackApi::Errors::ValidationError, { include: ["unknown relationship"] } unless target
+
+    ids = rows.map { |row| row[:payload][field] }
+    @db[target].where(tenant_id: @tenant, deleted_at: nil, external_id: ids).to_hash(:external_id)
   end
 
   def find(id)

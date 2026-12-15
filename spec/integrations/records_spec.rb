@@ -355,6 +355,31 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(RackApi::Integrations::Records.new(db, tenant: "b").fetch("x")).to(be_nil)
     end
 
+    it "round trips bounded CSV and JSON through the transfer worker" do
+      require "csv"
+      repo = RecordRepository.new(db, tenant: "demo")
+      worker = TransferRecordsJob.new
+      worker.import(repo, JSON.generate([record]), false)
+      body = worker.export(repo, true)
+      target = RecordRepository.new(db, tenant: "copy")
+      worker.import(target, body, true)
+      expect(JSON.parse(worker.export(target, false))).to(eq([record.stringify_keys]))
+    end
+
+    it "selects fields, searches documents and applies conditional bulk deletes" do
+      post "#{path}/bulk/upsert", JSON.generate(items: [record])
+      check(200)
+      get "#{path}?gt=0&lt=999&search=item&in=item,other&fields=external_id"
+      check(200)
+      expect(json_body.fetch("data")).to(eq([{ "external_id" => "item" }]))
+      post "#{path}/bulk/delete", JSON.generate(items: [{ external_id: "item", lock_version: 1 }])
+      check(200)
+      header "Accept", "application/problem+json"
+      header "Accept-Language", "sr"
+      get "#{path}/item"
+      expect(json_body).to(include("status" => 404, "title" => "Nije pronađeno"))
+    end
+
     it "checks credentials, validation, versions, replacement and soft deletes" do
       header "Api-Key", nil
       post path, "{}"
