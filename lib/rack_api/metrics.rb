@@ -43,6 +43,14 @@ module RackApi
       RackApi.logger.warn(event: "metrics_write_failed")
     end
 
+    def client(tenant)
+      return if @token.empty?
+
+      Sidekiq.redis { |redis| redis.call("HINCRBY", @key, "client_#{tenant}", 1) }
+    rescue RedisClient::Error, ConnectionPool::TimeoutError
+      nil
+    end
+
     def call(env)
       return [404, {}, []] unless env["PATH_INFO"].empty? || env["PATH_INFO"] == "/"
       return [401, {}, []] unless Rack::Utils.secure_compare(env["HTTP_AUTHORIZATION"].to_s, "Bearer #{@token}")
@@ -57,6 +65,8 @@ module RackApi
         events = db[:outbox_events]
         oldest = events.where(state: "pending").min(:created_at)
         ["rack_db_connections #{db.pool.size}", "rack_db_pool_limit #{db.pool.max_size}",
+          "rack_batches_active #{db[:batch_jobs].where(state: BatchRepository::ACTIVE).count}",
+          "rack_outbox_pending #{events.where(state: "pending").count}",
           "rack_outbox_failed #{events.where(state: "failed").count}",
           "rack_outbox_oldest_seconds #{oldest ? (Time.now - oldest).to_i : 0}"]
       end
@@ -77,6 +87,9 @@ module RackApi
       lines << "rack_active_requests #{@active.value - 1}"
       lines << "# TYPE rack_route_duration_seconds histogram"
       data.each_key do |field|
+        if field.match?(/\Aclient_[\w-]{1,64}\z/)
+          lines << %(rack_client_requests_total{tenant="#{field.delete_prefix("client_")}"} #{data[field].to_i})
+        end
         next unless field.end_with?(":count")
 
         route = field.delete_suffix(":count")
@@ -93,10 +106,12 @@ module RackApi
       lines << "rack_gc_collections_total #{GC.stat(:count)}"
       lines << "rack_heap_live_slots #{GC.stat(:heap_live_slots)}"
       lines << "rack_memory_bytes #{File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i * 1024}" if File.file?("/proc/self/status")
+      lines << "rack_slow_sql_total #{SqlTracing::SLOW.value}"
       stats = Sidekiq::Stats.new
       lines << "sidekiq_failed_total #{stats.failed}"
       lines << "sidekiq_dead #{stats.dead_size}"
       %w[critical default low].each do |name|
+        lines << %(rack_queue_depth{queue="#{name}"} #{Sidekiq::Queue.new(name).size})
         lines << %(sidekiq_latency_seconds{queue="#{name}"} #{Sidekiq::Queue.new(name).latency})
       end
       if defined?(Puma) && Puma.respond_to?(:stats_hash) && Puma.instance_variable_get(:@get_stats)

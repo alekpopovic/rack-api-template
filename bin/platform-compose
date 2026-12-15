@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
+args=()
+if [[ -n ${SLACK_WEBHOOK_URL:-} && -n ${DISCORD_WEBHOOK_URL:-} ]]; then args=(-f ops/notify.yaml); fi
+exec docker compose --env-file .env --env-file .env.platform -p rackplatform -f compose.yaml -f compose.db.yaml -f compose.tools.yaml -f ops/compose.yaml -f compose.platform.yaml "${args[@]}" --profile tools --profile workers "$@"

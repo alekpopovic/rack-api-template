@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+: "${DATABASE_URL:?Set source database}" "${BACKUP_BUCKET:?Use a dedicated bucket}"
+export BUNDLE_WITH=integrations
+prefix="rack-backups/${APP_NAME:-rack-api}"
+days=${BACKUP_DAYS:-30}
+[[ "$days" =~ ^[1-9][0-9]{0,3}$ && "$prefix" =~ ^rack-backups/[A-Za-z0-9_-]+$ ]] || exit 2
+dir=$(mktemp -d)
+export BACKUP_FILE=$dir/snapshot.dump
+db="rack-drill-$(openssl rand -hex 6)"
+cleanup() {
+  docker rm -fv "$db" >/dev/null 2>&1 || true
+  rm -f "$BACKUP_FILE" "$dir/check.dump"
+  rmdir "$dir"
+}
+trap cleanup EXIT
+bundle exec bin/db backup
+key="$prefix/$(date -u +%Y%m%dT%H%M%SZ)-$(openssl rand -hex 4).dump"
+aws s3 cp --only-show-errors "$BACKUP_FILE" "s3://$BACKUP_BUCKET/$key"
+aws s3 cp --only-show-errors "s3://$BACKUP_BUCKET/$key" "$dir/check.dump"
+cmp "$BACKUP_FILE" "$dir/check.dump"
+export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+docker run -d --network none --name "$db" -e POSTGRES_PASSWORD postgres:16.16-alpine >/dev/null
+for attempt in {1..60}; do
+  docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+  sleep 0.5
+done
+docker exec -i "$db" pg_restore -U postgres -d postgres --exit-on-error --no-owner --no-acl < "$dir/check.dump"
+docker exec "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -c 'SELECT version FROM schema_info; SELECT count(*) FROM records;'
+aws s3api list-objects-v2 --bucket "$BACKUP_BUCKET" --prefix "$prefix/" --output json |
+  ruby -rjson -rtime -e 'JSON.parse(STDIN.read).fetch("Contents", []).each { |o|
+    key = o.fetch("Key")
+    next unless key.start_with?(ARGV[0]+"/") && key.delete_prefix(ARGV[0]+"/").match?(/\A\d{8}T\d{6}Z-[a-f0-9]{8}\.dump\z/)
+    puts key if Time.iso8601(o.fetch("LastModified")) < Time.now - ARGV[1].to_i * 86400
+  }' "$prefix" "$days" | while read -r old; do
+    aws s3api delete-object --bucket "$BACKUP_BUCKET" --key "$old" >/dev/null
+  done
+echo "Backup round trip and restore passed"

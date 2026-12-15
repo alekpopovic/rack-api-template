@@ -34,7 +34,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
         - name: api
-          image: "popac/rack-api:v1.2.0"
+          image: "popac/rack-api:v2.0.0"
           envFrom:
             - secretRef:
                 name: rack-api-env
@@ -83,7 +83,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
         - name: worker
-          image: "popac/rack-api:v1.2.0"
+          image: "popac/rack-api:v2.0.0"
           envFrom:
             - secretRef:
                 name: rack-api-env

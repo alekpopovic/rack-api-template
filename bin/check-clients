@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+bundle exec bin/generate-client
+dir=$(mktemp -d)
+trap 'rm -f "$dir/client.js"; rmdir "$dir"' EXIT
+tsc --target es2022 --module commonjs --outDir "$dir" clients/client.ts
+export CLIENT_MODULE="$dir/client.js"
+bundle exec ruby -r./clients/client -e 'abort unless RackApiClient.new("http://127.0.0.1:3000","").call("get_health_live").code=="200"'
+python3 -B -c 'from clients.client import call; assert call("http://127.0.0.1:3000", "", "get_health_live").status == 200'
+node -e 'require(process.env.CLIENT_MODULE).call("http://127.0.0.1:3000","","get_health_live").then(r=>{if(!r.ok)process.exit(1)})'
+echo "All three clients reached the running API"

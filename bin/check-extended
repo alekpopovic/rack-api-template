@@ -91,3 +91,26 @@ docker exec "$name-db" sh -ec '
   test "$(psql -U postgres -d restored -Atc "select count(*) from records")" = 25
 '
 echo "Verified isolated PostgreSQL restore"
+probe() {
+  docker exec -e EXPECTED="$1" "$name-api" ruby -rnet/http -e '
+    http = Net::HTTP.new("127.0.0.1",3000,nil)
+    http.read_timeout = 20
+    abort "Liveness lost" unless http.get("/health/live").code == "200"
+    abort "Readiness mismatch" unless http.get("/health/ready").code == ENV.fetch("EXPECTED")'
+}
+for service in redis db; do
+  docker stop -t 5 "$name-$service" >/dev/null
+  probe 503
+  docker start "$name-$service" >/dev/null
+  for attempt in {1..20}; do
+    if probe 200 2>/dev/null; then break; fi
+    sleep 1
+  done
+  probe 200
+done
+docker network disconnect "$name" "$name-api"
+probe 503
+docker network connect "$name" "$name-api"
+sleep 2
+probe 200
+echo "Redis, PostgreSQL and network recovery passed"

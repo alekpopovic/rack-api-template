@@ -1,0 +1,38 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "openssl"
+require "securerandom"
+require "dotenv"
+require "json"
+
+Dir.chdir(File.expand_path("..", __dir__))
+abort "Run bin/setup --env-only first" unless File.file?(".env")
+File.umask(0o077)
+root = "tmp/platform"
+FileUtils.mkdir_p(root)
+env = Dotenv.parse(".env")
+abort "Use development settings" unless env.fetch("RACK_ENV", "development") == "development"
+path = ".env.platform"
+unless File.exist?(path)
+  vars = { ADMIN_USERNAME: "operator", ADMIN_PASSWORD: SecureRandom.hex(32), ADMIN_SESSION_SECRET: SecureRandom.hex(64),
+    METRICS_TOKEN: SecureRandom.hex(32), WEBHOOK_SECRET: SecureRandom.hex(32), PLATFORM_APP_PASSWORD: SecureRandom.hex(32),
+    PLATFORM_REPLICATION_PASSWORD: SecureRandom.hex(32) }
+  File.write(path, vars.map { |k,v| "#{k}=#{v}\n" }.join, mode: "wx")
+end
+values = Dotenv.parse(path)
+%w[PLATFORM_APP_PASSWORD PLATFORM_REPLICATION_PASSWORD].each do |key|
+  abort "Invalid local password" unless values.fetch(key).match?(/\A[a-f0-9]{64}\z/)
+end
+unless File.exist?("#{root}/issuer.key")
+  key = OpenSSL::PKey::RSA.generate(2048)
+  File.write("#{root}/issuer.key",key.to_pem)
+  File.write("#{root}/issuer.pem",key.public_key.to_pem)
+end
+unless File.exist?("#{root}/hook.pem")
+  system("openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","365","-subj","/CN=hook",
+    "-addext","subjectAltName=DNS:hook","-keyout","#{root}/hook.key","-out","#{root}/hook.pem",err: File::NULL,exception: true)
+end
+File.write("#{root}/users.txt", %("rack_app" "#{values.fetch('PLATFORM_APP_PASSWORD')}"\n))
+puts "Development profile prepared. Credentials are in .env.platform"

@@ -1,0 +1,17 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: rack-alerts
+    receivers:
+      - uid: rack-slack
+        type: slack
+        settings:
+          url: $SLACK_WEBHOOK_URL
+      - uid: rack-discord
+        type: discord
+        settings:
+          url: $DISCORD_WEBHOOK_URL
+policies:
+  - orgId: 1
+    receiver: rack-alerts
+    group_by: ['alertname', 'grafana_folder']

@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "tmpdir"
+require "json"
+require "open3"
+base = ENV.fetch("BASE_REF", "HEAD")
+abort "Invalid reference" unless base.match?(/\A[\w.\/~^-]+\z/) && !base.start_with?("-")
+def samples(path)
+  results = 3.times.map do
+    text, status = Open3.capture2({"BUNDLE_GEMFILE" => File.expand_path("Gemfile"), "ITERATIONS"=>"500"}, RbConfig.ruby, "bin/benchmark", chdir:path)
+    abort "Benchmark failed" unless status.success?
+    JSON.parse(text)
+  end
+  %w[p95_ms allocations_per_request].map { |metric| [metric,results.map { |r| r.fetch(metric) }.sort[1]] }.to_h
+end
+Dir.mktmpdir do |dir|
+  abort "Cannot extract baseline" unless Open3.pipeline(["git","archive",base],["tar","-x","-C",dir]).all?(&:success?)
+  Dir.mkdir("#{dir}/tmp") unless Dir.exist?("#{dir}/tmp")
+  before, after = samples(dir), samples(".")
+  puts JSON.pretty_generate(baseline:before,current:after)
+  abort "Latency regression" if after["p95_ms"] > [before["p95_ms"]*1.5,before["p95_ms"]+1].max
+  abort "Allocation regression" if after["allocations_per_request"] > before["allocations_per_request"]*1.2
+end

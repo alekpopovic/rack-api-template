@@ -10,12 +10,15 @@ class BatchRepository
     @jobs = db[:batch_jobs].where(tenant_id: tenant)
   end
 
-  def enqueue(items)
-    fingerprint = Digest::SHA256.hexdigest(JSON.generate(items))
+  def enqueue(items, run_at: nil, depends_on: nil, priority: 0)
+    time = Time.iso8601(run_at) if run_at
+    identity = time || depends_on || priority.positive? ? [items, time&.utc&.iso8601(6), depends_on, priority] : items
+    fingerprint = Digest::SHA256.hexdigest(JSON.generate(identity))
     id = SecureRandom.uuid
     @db.transaction do
+      conflict if depends_on && !@jobs.where(id: depends_on).for_update.first
       inserted = @db[:batch_jobs].insert_conflict.returning.insert(id: id, tenant_id: @tenant,
-        fingerprint: fingerprint, items: Sequel.pg_jsonb(items)).first
+        run_at: time, priority: priority, depends_on: depends_on, fingerprint: fingerprint, items: Sequel.pg_jsonb(items)).first
       if inserted
         record(id, "queued")
       else
@@ -26,12 +29,13 @@ class BatchRepository
     end
   end
 
-  def show(id)
+  def show(id, schedule: false)
     row = @jobs.first(id: id)
     raise RackApi::Errors::RequestError.new("Job not found", status: 404, code: "NOT_FOUND_ERROR") unless row
 
     history = @db[:job_transitions].where(job_id: id).order(:id).select(:state, :created_at).all
-    row.slice(:id, :state, :processed, :matched, :attempts, :created_at, :updated_at)
+    fields = schedule ? [:priority, :run_at, :depends_on] : []
+    row.slice(:id, *fields, :state, :processed, :matched, :attempts, :created_at, :updated_at)
       .merge(total: row[:items].size, progress: row[:processed] * 100 / row[:items].size, history: history)
   end
 
@@ -59,6 +63,17 @@ class BatchRepository
       row = @jobs.where(id: id, state: ACTIVE).for_update.skip_locked.first
       next false unless row
 
+      next false if row[:run_at] && row[:run_at] > Time.now
+      if row[:depends_on]
+        parent = @jobs.where(id: row[:depends_on]).get(:state)
+        if !parent || ["cancelled", "failed"].include?(parent)
+          move(id, "failed")
+          next false
+        end
+        next false unless parent == "completed"
+      end
+      next false unless slot?
+
       items = row[:items].slice(row[:processed], CHUNK)
       begin
         count = @db.transaction(savepoint: true) do
@@ -79,6 +94,12 @@ class BatchRepository
   end
 
   private
+
+  def slot?
+    RackApi.settings.batch_limit.times.any? do |slot|
+      @db.get(Sequel.function(:pg_try_advisory_xact_lock, Sequel.function(:hashtext, "batch:#{@tenant}"), slot))
+    end
+  end
 
   def conflict
     raise RackApi::Errors::RequestError.new("Job state conflict", status: 409, code: "JOB_CONFLICT")

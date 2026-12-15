@@ -10,7 +10,7 @@ module Batches
       result = SubmitBatchContract.new.call(input)
       raise RackApi::Errors::ValidationError, result.errors if result.failure?
 
-      @repository.enqueue(result[:external_ids].uniq.sort)
+      @repository.enqueue(result[:external_ids].uniq.sort, **result.to_h.except(:external_ids))
     end
   end
 end

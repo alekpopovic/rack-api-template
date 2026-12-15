@@ -1,0 +1,20 @@
+name: Isolated API preview
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b
+      - name: Start the PR environment on loopback
+        run: |
+          bin/setup --env-only
+          docker compose -f compose.yaml -f compose.db.yaml build api
+          docker compose -f compose.yaml -f compose.db.yaml up -d --no-build --wait --wait-timeout 120
+          curl --fail --silent http://127.0.0.1:3000/health/ready
+          curl --fail --silent http://127.0.0.1:3000/openapi.json > /dev/null
+      - if: always()
+        run: docker compose -f compose.yaml -f compose.db.yaml down -v

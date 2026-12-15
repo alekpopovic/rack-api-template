@@ -22,3 +22,4 @@
 !/.kamal/secrets.example
 /LOCAL_SETUP.md
 *.dump
+/clients/

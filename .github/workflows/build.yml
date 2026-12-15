@@ -8,6 +8,7 @@ on:
         type: string
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: publish-${{ github.ref }}
   cancel-in-progress: false
@@ -52,3 +53,9 @@ jobs:
           password: ${{ secrets.DOCKER_PASSWORD }}
       - name: Push image
         run: docker push "popac/rack-api:$RELEASE_TAG"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+      - name: Sign the immutable image digest
+        run: |
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "popac/rack-api:$RELEASE_TAG")
+          [[ "$digest" == popac/rack-api@sha256:* ]]
+          cosign sign --yes "$digest"

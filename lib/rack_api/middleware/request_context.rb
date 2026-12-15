@@ -24,6 +24,8 @@ module RackApi
 
         env["rack_api.deadline"] = started + @settings.timeout_ms.fdiv(1000)
         previous = Thread.current[:rack_sql]
+        previous_selects = Thread.current[:rack_selects]
+        Thread.current[:rack_selects] = Hash.new(0)
         Thread.current[:rack_sql] = 0
         status, headers, body = @metrics.track do
           Sidekiq::Context.with(request_id: request_id) do
@@ -36,6 +38,12 @@ module RackApi
         end
         route = env["action_dispatch.request.path_parameters"] || {}
         elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        repeated = Thread.current[:rack_selects].values.max.to_i
+        @logger.warn(event: "possible_n_plus_one", request_id: request_id, count: repeated) if repeated >= 8
+        if Thread.current[:rack_sql] > @settings.query_budget
+          @logger.warn(event: "query_budget_exceeded", request_id: request_id, count: Thread.current[:rack_sql])
+        end
+        @metrics.client(env["rack_api.client"]) if env["rack_api.client"]
         @metrics.observe(status, elapsed, "#{route[:controller]}##{route[:action]}", Thread.current[:rack_sql]) unless %w[/health /health/live /health/ready /metrics /metrics/].include?(env["PATH_INFO"])
         if %w[POST PUT PATCH DELETE].include?(env["REQUEST_METHOD"])
           @logger.info(event: "audit", client: env["rack_api.client"], action: env.dig("action_dispatch.request.path_parameters", :action),
@@ -50,6 +58,7 @@ module RackApi
           status: status, sql_queries: Thread.current[:rack_sql], duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2))
         [status, headers, body]
       ensure
+        Thread.current[:rack_selects] = previous_selects
         Thread.current[:rack_sql] = previous
       end
     end

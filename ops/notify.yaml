@@ -1,0 +1,7 @@
+services:
+  grafana:
+    environment:
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:?Set the Slack incoming webhook}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:?Set the Discord incoming webhook}
+    volumes:
+      - ./ops/contacts.yaml:/etc/grafana/provisioning/alerting/contacts.yaml:ro

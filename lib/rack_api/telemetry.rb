@@ -29,6 +29,12 @@ module RackApi
         OpenTelemetry.propagation.inject(carrier) if @tracer
       end
 
+      def span(name, &block)
+        return yield unless @tracer
+
+        @tracer.in_span(name, record_exception: false, &block)
+      end
+
       def trace(name, carrier)
         return yield unless @tracer
 

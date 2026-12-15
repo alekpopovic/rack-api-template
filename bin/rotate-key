@@ -1,0 +1,26 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+File.umask(0o077)
+tenant, path = ARGV
+abort "Usage: bin/rotate-key TENANT PRIVATE_FILE" unless tenant&.match?(/\A[\w-]{1,64}\z/) && path
+db = RackApi::Database.pool
+keys = RackApi::KeyStore.new(db, RackApi.settings)
+File.open("#{path}.lock", "a", 0o600) do |lock|
+  lock.flock(File::LOCK_EX)
+  old = File.file?(path) && JSON.parse(File.read(path))
+  if old
+    access = keys.lookup(id: old.fetch("id"), secret: old.fetch("secret"))
+    abort "Existing key is revoked, expired or belongs to another tenant" unless access&.client == tenant && old["role"] == "reader"
+    exit if !ENV["ROTATE_NOW"] && Time.parse(old.fetch("expires_at")) > Time.now + 7 * 86_400
+  end
+  fresh = keys.issue(tenant, "reader")
+  temp = "#{path}.#{SecureRandom.hex(6)}"
+  File.open(temp, "wx", 0o600) do |file|
+    file.write(JSON.generate(fresh.merge(expires_at: fresh[:expires_at].utc.iso8601)))
+    file.fsync
+  end
+  File.rename(temp, path)
+  keys.change(old.fetch("id"), rotate: false) if old
+end

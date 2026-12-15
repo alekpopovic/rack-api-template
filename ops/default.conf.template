@@ -5,6 +5,7 @@ server {
   gzip on;
   gzip_types application/json;
   gzip_min_length 1024;
+  location /admin { return 404; }
   location /metrics { return 404; }
   location /sidekiq { return 404; }
   location / {

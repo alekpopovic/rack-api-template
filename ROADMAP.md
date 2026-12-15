@@ -1,10 +1,11 @@
 # Roadmap
 
-The current milestone covers the optional PostgreSQL API, tenant jobs,
-webhooks, local tooling and deployment examples. See [the changelog](CHANGELOG.md)
-for implemented work.
+The [operations profile](docs/platform.md) includes tenant-aware jobs, signed
+events, queue-depth scaling, monthly archives and isolated recovery drills.
+See [the changelog](CHANGELOG.md) for the changes in this version.
 
-Before selecting a production profile, validate resource budgets and backups
-against representative data. Future work includes queue-depth scaling,
-backward-compatible event schema migrations and measured limits for high-volume
-audit retention. Propose a use case through the feature request form.
+Before adopting the platform at production scale, measure replication lag,
+provision backups outside the application host and test restore times with
+representative data. Set retention policies for archived partitions and choose
+queue thresholds based on observed throughput. Propose use cases through the
+feature request form.

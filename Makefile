@@ -2,7 +2,7 @@ IMAGE ?= rack-api:local
 
 .PHONY: help setup dev console test lint check build api jobs smoke
 help:
-	@echo "Targets: setup dev console test lint lint-fix check build api jobs smoke integrations coverage audit routes docs benchmark profile load logs down migrate monitor ci db-create db-migrate db-rollback db-status db-reset db-seed doctor test-integration test-performance mutation breaking changelog"
+	@echo "Targets: platform generate-crud generate-client db-profile db-diagram verify security regression setup dev console test lint lint-fix check build api jobs smoke integrations coverage audit routes docs benchmark profile load logs down migrate monitor ci db-create db-migrate db-rollback db-status db-reset db-seed doctor test-integration test-performance mutation breaking changelog"
 	@echo "Profiles: init up up-db up-full status restart clean db-backup db-restore db-console db-size db-analyze db-search-index db-key-usage parallel typecheck build-extended check-extended scan sbom deploy-check"
 
 setup:
@@ -70,13 +70,13 @@ logs:
 	docker compose logs -f api sidekiq
 
 down:
-	docker compose -f compose.yaml -f ops/compose.yaml down
+	@bin/stack clean
 
 migrate: db-migrate
 
 monitor:
 	@bundle exec ruby -rdotenv -rsecurerandom -e 'Dotenv.load; ENV["METRICS_TOKEN"] = SecureRandom.hex(32) if ENV["METRICS_TOKEN"].to_s.empty?; exec("bin/stack", "monitor")'
-	docker compose logs -f --no-color --no-log-prefix api sidekiq > log/compose.log
+	@if [ "$$(cat tmp/stack-mode 2>/dev/null)" = platform ]; then tail -f log/compose.log; else docker compose logs -f --no-color --no-log-prefix api sidekiq > log/compose.log; fi
 
 ci: check integrations coverage audit benchmark build
 	$(MAKE) smoke
@@ -98,7 +98,7 @@ test-performance: benchmark
 mutation:
 	@test -n "$$MUTANT_USAGE" || (echo "Set MUTANT_USAGE for your project"; exit 1)
 	BUNDLE_WITH=mutation bundle install
-	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call'
+	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call'
 
 BASE_REF ?= HEAD^
 breaking:
@@ -150,3 +150,59 @@ deploy-check:
 .PHONY: init
 init:
 	bundle exec bin/init
+
+.PHONY: platform platform-token platform-check platform-backup generate-resource generate-crud generate-test generate-client db-profile db-diagram db-rls db-warm regression security verify package
+
+platform:
+	@./bin/setup --env-only
+	@bundle exec bin/platform
+	@mkdir -p log && touch log/compose.log
+	@bin/platform-compose build api
+	@bin/platform-compose up -d --no-build --wait --wait-timeout 150
+	@echo platform > tmp/stack-mode
+	@touch tmp/platform/enabled
+	@nohup bin/platform-watch </dev/null >>tmp/platform/maintenance.log 2>&1 &
+	@nohup bin/platform-logs </dev/null >>tmp/platform/maintenance.log 2>&1 &
+	@$(MAKE) platform-token
+
+platform-token:
+	@BUNDLE_WITH=integrations bundle exec bin/platform-task token
+
+platform-check: platform-token
+	@BUNDLE_WITH=integrations bundle exec bin/platform-task check
+
+platform-backup:
+	@bundle exec bin/platform-task backup
+
+generate-resource generate-crud generate-test:
+	@bundle exec bin/generate $(@:generate-%=%) "$(NAME)" $(FIELDS)
+
+generate-client:
+	@bundle exec bin/generate-client
+
+db-profile db-diagram db-rls db-warm:
+	@BUNDLE_WITH=integrations bundle exec bin/db $(@:db-%=%)
+
+regression:
+	@bundle exec bin/regression
+
+security: audit
+	trivy fs --scanners secret --skip-dirs tmp --skip-dirs .git --skip-files '.env*' --exit-code 1 .
+
+verify: ci check-extended deploy-check parallel typecheck docs regression
+	MUTANT_USAGE=opensource $(MAKE) mutation
+
+package:
+	@mkdir -p tmp
+	gem build cli/rack-api-template.gemspec --output tmp/rack-api-template.gem
+
+.PHONY: site
+site: generate-client
+	@bundle exec bin/site
+
+.PHONY: memory-check check-clients
+memory-check:
+	@bundle exec bin/memory-check
+
+check-clients:
+	@bin/check-clients

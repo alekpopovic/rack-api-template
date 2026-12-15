@@ -4,7 +4,7 @@ module Idempotency
   extend ActiveSupport::Concern
 
   included do
-    around_action :deduplicate, if: -> { request.post? && request.get_header("rack_api.client") }
+    around_action :deduplicate, if: -> { %w[POST PUT PATCH DELETE].include?(request.request_method) && request.get_header("rack_api.client") }
   end
 
   # Keep the reservation on uncertain failures. Never release another owner's lock.
@@ -31,7 +31,7 @@ module Idempotency
     unless token.match?(/\A[a-zA-Z0-9._:-]{1,128}\z/)
       raise RackApi::Errors::RequestError.new("Invalid idempotency key", status: 400, code: "BAD_REQUEST_ERROR")
     end
-    scope = [request.get_header("rack_api.client"), request.authorization, request.path, token]
+    scope = [request.get_header("rack_api.client"), request.get_header("rack_api.subject"), request.request_method, request.path, token]
     key = "#{settings.app_name}:idem:#{Digest::SHA256.hexdigest(JSON.generate(scope))}"
     input = [request.query_string, request.request_parameters]
     input << request.headers["If-Match"] if request.headers["If-Match"]
@@ -39,6 +39,8 @@ module Idempotency
     owner = SecureRandom.uuid
     store = RackApi::Middleware::Traffic
     ttl = settings.idempotency_ttl
+    return persist(key, fingerprint, ttl) { yield } if settings.durable
+
     previous = store.redis("SET", key, owner, "EX", ttl, "NX", "GET")
     return replay(previous, fingerprint) if previous
 
@@ -48,10 +50,37 @@ module Idempotency
       store.redis("EVAL", RELEASE, 1, key, owner)
       raise
     end
-    return unless response.successful? && response.media_type == "application/json"
+    return unless response.successful?
 
-    result = JSON.generate([fingerprint, response.status, JSON.parse(response.body), response.get_header("ETag")])
-    store.redis("EVAL", COMPLETE, 1, key, owner, result, ttl)
+    store.redis("EVAL", COMPLETE, 1, key, owner, receipt(fingerprint), ttl)
+  end
+
+  def receipt(fingerprint)
+    body = JSON.parse(response.body) unless response.status == 204
+    JSON.generate([fingerprint, response.status, body, response.get_header("ETag")])
+  end
+
+  def persist(key, fingerprint, ttl)
+    RackApi::Database.with_connection do |db|
+      db.transaction do
+        scope = db[:request_receipts].where(digest: key)
+        row = nil
+        until row
+          db[:request_receipts].insert_conflict.insert(digest: key, expires_at: Time.now + ttl)
+          row = scope.for_update.first
+        end
+        if row && row[:result] && row[:expires_at] > Time.now
+          replay(row[:result], fingerprint)
+        else
+          yield
+          if response.successful?
+            scope.update(result: receipt(fingerprint), expires_at: Time.now + ttl)
+          else
+            raise Sequel::Rollback
+          end
+        end
+      end
+    end
   end
 
   def replay(previous, fingerprint)
@@ -60,6 +89,8 @@ module Idempotency
       if digest == fingerprint
         response.set_header("Idempotency-Replayed", "true")
         response.set_header("ETag", etag) if etag
+        return head(:no_content) if status == 204
+
         body["meta"]["request_id"] = request.request_id if body.is_a?(Hash) && body["meta"].is_a?(Hash)
         return render(json: body, status: status)
       end

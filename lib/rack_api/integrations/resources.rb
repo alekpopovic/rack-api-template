@@ -18,6 +18,10 @@ module RackApi
       end
 
       def enabled?(feature)
+        if RackApi.settings.database_enabled?
+          override = Database.with_connection { |db| db[:feature_flags].where(name: feature.to_s).get(:enabled) }
+          return override unless override.nil?
+        end
         require "flipper"
         Flipper.enabled?(feature, Flipper::Actor.new("tenant:#{@tenant}"))
       end

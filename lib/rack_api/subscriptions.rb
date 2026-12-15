@@ -11,6 +11,8 @@ module RackApi
         raise ArgumentError unless target["tenant"].is_a?(String) && !target["tenant"].empty?
         raise ArgumentError unless target["events"].is_a?(Array) && target["events"].all?(String)
 
+        raise ArgumentError unless [1, 2].include?(target.fetch("version", 1))
+
         url = URI.parse(target.fetch("url"))
         raise ArgumentError unless url.is_a?(URI::HTTPS) && url.host && !url.userinfo
 
@@ -34,6 +36,10 @@ module RackApi
       @targets.filter_map do |name, target|
         name if target["tenant"] == tenant && target["events"].include?(event)
       end
+    end
+
+    def version(destination)
+      @targets.fetch(destination, {}).fetch("version", 1)
     end
 
     def webhook(destination, tenant)

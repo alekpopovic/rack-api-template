@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+require "json"
+require "fileutils"
+Dir.chdir(File.expand_path("..", __dir__))
+output = "clients"
+FileUtils.mkdir_p("#{output}/bruno")
+ops = {}
+items = []
+YAML.safe_load_file("docs/openapi.yaml").fetch("paths").each do |path, methods|
+  methods.each do |verb, config|
+    next unless %w[get post put patch delete].include?(verb)
+    name = "#{verb}#{path}".gsub(/[{}]/,"").tr("/-","__")
+    abort "Operation collision" if ops.key?(name)
+    ops[name] = [verb.upcase,path]
+    url = "{{baseUrl}}" + path.gsub(/{(\w+)}/, '{{\1}}')
+    headers = [{"key"=>"Api-Key","value"=>"{{apiKey}}"}]
+    request = {"method"=>verb.upcase,"url"=>url,"header"=>headers}
+    content = ""
+    if config["requestBody"]
+      body = case path
+      when /validate$/ then {email:"user@example.test",password:"{{password}}"}
+      when /jobs$/ then {external_ids:["demo"]}
+      when /bulk/ then {items:[{external_id:"demo",payload:{}}]}
+      else verb=="post" ? {external_id:"demo",payload:{}} : {payload:{}}
+      end
+      schema = config.dig("requestBody","content","application/json","schema")
+      props = schema.dig("properties","payload","properties")
+      body[:payload] = props.transform_values { |f| {"string"=>"sample","number"=>1.5,"integer"=>1,"boolean"=>true}.fetch(f["type"]) } if props
+      raw = JSON.pretty_generate(body)
+      request["body"]={"mode"=>"raw","raw"=>raw}
+      headers << {"key"=>"Content-Type","value"=>"application/json"}
+      content="body:json {\n#{raw.lines.map { |l| "  "+l }.join}\n}\n"
+    end
+    if config.fetch("parameters",[]).any? { |p| p["name"]=="If-Match" }
+      headers << {"key"=>"If-Match","value"=>'"{{version}}"'}
+    end
+    items << {name:name,request:request}
+    text = <<~BRU
+      meta {
+        name: #{name}
+        type: http
+        seq: #{items.size}
+      }
+      #{verb} {
+        url: #{url}
+        body: #{content.empty? ? "none" : "json"}
+        auth: none
+      }
+      headers {
+      #{headers.map { |h| "  #{h["key"]}: #{h["value"]}" }.join("\n")}
+      }
+      #{content}
+    BRU
+    File.write("#{output}/bruno/#{name}.bru", text.rstrip+"\n")
+  end
+end
+File.write("#{output}/bruno/bruno.json", JSON.pretty_generate(version:"1",name:"Rack API",type:"collection")+"\n")
+File.write("#{output}/rack.postman_collection.json", JSON.pretty_generate(info:{name:"Rack API",schema:"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},item:items)+"\n")
+Dir["bin/templates/client.*"].each do |path|
+  source = File.read(path).sub("OPERATIONS_JSON") { JSON.generate(ops) }
+  File.write("#{output}/#{File.basename(path)}",source)
+end
+puts "Generated #{ops.size} operations"

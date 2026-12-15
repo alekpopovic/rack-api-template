@@ -21,6 +21,7 @@ module RackApi
         variables = { statement_timeout: settings.statement_timeout, lock_timeout: settings.lock_timeout }
         db = Sequel.connect(url, max_connections: size, connect_timeout: 3, variables: variables, logger: Counter.new, **options)
         db.extension(:pg_json)
+        db.extend(SqlTracing)
         db
       end
 
@@ -29,6 +30,26 @@ module RackApi
           @pool = connect unless @pool && @pid == Process.pid
           @pid = Process.pid
           @pool
+        end
+      end
+
+      def replica(url)
+        LOCK.synchronize do
+          @reader = connect(url) unless @reader && @reader_pid == Process.pid
+          @reader_pid = Process.pid
+          @reader
+        end
+      end
+
+      def resource(settings, tenant, read:)
+        with_connection do |primary|
+          db = read && settings.replica ? replica(settings.replica) : primary
+          next yield(db) unless settings.rls
+
+          db.transaction do
+            db.get(Sequel.function(:set_config, "rack.tenant", tenant, true))
+            yield db
+          end
         end
       end
 
@@ -46,7 +67,7 @@ module RackApi
       def available?
         db = pool
         ResourceTables::ALL.each { |table| db[table].select(:lock_version).limit(1).all }
-        [:outbox_events, :batch_jobs, :audit_entries].each { |table| db[table].select(:id).limit(1).all }
+        [:outbox_events, :batch_jobs, :audit_entries, :managed_keys].each { |table| db[table].select(:id).limit(1).all }
         true
       rescue StandardError, LoadError
         false
@@ -54,7 +75,13 @@ module RackApi
 
       def migrate(db, **options)
         require "sequel/extensions/migration"
-        Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), use_advisory_lock: true, **options)
+        schema = db.get(Sequel.function(:current_schema))
+        key = Digest::SHA256.hexdigest("rack-api:migrations:#{schema}")[0, 15].to_i(16)
+        # Preserve Sequel’s default lock for upgrades from earlier releases.
+        key = 4_966_325_471_869_609_408 if schema == "public"
+        db.with_advisory_lock(key, wait: true) do
+          Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), **options)
+        end
       end
 
       private

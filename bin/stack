@@ -9,6 +9,15 @@ case "$1" in
   up|up-db|up-full) ;;
   *) mode=$(cat tmp/stack-mode 2>/dev/null || echo up) ;;
 esac
+if [[ $mode == platform ]]; then
+  case "$1" in
+    up) exec make platform ;;
+    restart) exec bin/platform-compose restart api sidekiq critical ;;
+    clean) rm -f tmp/platform/enabled; exec bin/platform-compose down ;;
+    status) exec bin/platform-compose ps -a ;;
+    monitor) exec bin/platform-compose up -d --no-build grafana alloy proxy ;;
+  esac
+fi
 args=(-f compose.yaml)
 if [[ $mode != up ]]; then args+=(-f compose.db.yaml); fi
 if [[ $mode == up-full ]]; then args+=(-f compose.tools.yaml --profile tools --profile workers); fi

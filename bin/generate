@@ -8,7 +8,8 @@ require "active_support/inflector"
 
 Dir.chdir(File.expand_path("..", __dir__))
 kind, name, *fields = ARGV
-unless (fields.empty? || kind == "resource") && %w[endpoint service job contract resource migration middleware serializer policy event webhook].include?(kind) &&
+kind = "resource" if kind == "crud"
+unless (fields.empty? || kind == "resource") && %w[test endpoint service job contract resource migration middleware serializer policy event webhook].include?(kind) &&
     name&.match?(/\A[a-z][a-z0-9]*(?:[_\/][a-z][a-z0-9]*)*\z/) && (kind == "service" || !name.include?("/"))
   abort "Usage: bin/generate resource products | endpoint users | service users/create | job send_email | contract create_user"
 end
@@ -24,6 +25,16 @@ contract = <<~RUBY
   end
 RUBY
 case kind
+when "test"
+  files["spec/requests/#{name}_access_spec.rb"] = <<~RUBY
+    RSpec.describe("#{klass} access", :http) do
+      it "rejects anonymous reads with a request ID" do
+        get "/api/v1/#{name}"
+        expect(last_response.status).to(eq(401))
+        expect(json_body.fetch("request_id")).to(eq(last_response["X-Request-ID"]))
+      end
+    end
+  RUBY
 when "migration"
   version = Dir["db/migrations/*.rb"].map { |file| File.basename(file).to_i }.max + 1
   if (match = /\Aadd_(.+)_to_(.+)\z/.match(name))
@@ -70,10 +81,16 @@ when "event", "webhook"
 when "resource"
   types = { "string" => "string", "decimal" => "number", "integer" => "integer", "boolean" => "boolean" }
   examples = { "string" => "sample", "decimal" => 1.5, "integer" => 1, "boolean" => true }
+  references = {}
   properties = {}
   sample = {}
   fields.each do |field|
     key, type = field.split(":", 2)
+    if type == "references"
+      abort "Use a snake_case_id:references field" unless key.match?(/\A[a-z][a-z0-9_]{0,39}_id\z/)
+      references[key] = ActiveSupport::Inflector.pluralize(key.delete_suffix("_id"))
+      type = "string"
+    end
     abort "Expected unique name:string, price:decimal, count:integer or active:boolean fields" unless
       key.match?(/\A[a-z][a-z0-9_]*\z/) && types.key?(type) && !properties.key?(key)
     properties[key] = { "type" => types.fetch(type) }
@@ -83,7 +100,23 @@ when "resource"
   singular = ActiveSupport::Inflector.singularize(name)
   model = ActiveSupport::Inflector.camelize(singular)
   abort "Use a plural resource name" if singular == name || name.length > 32
-  abort "Reserved resource name" if %w[records jobs examples audit_entries batch_jobs job_transitions].include?(name) || Object.const_defined?(klass, false)
+  abort "Reserved resource name" if %w[records jobs examples managed_keys feature_flags request_receipts audit_entries_archive outbox_events_archive audit_entries batch_jobs job_transitions].include?(name) || Object.const_defined?(klass, false)
+  abort "Resource already exists" if File.exist?("repositories/#{singular}_repository.rb")
+  references.each_value do |target|
+    abort "Invalid reference" if target == name || !target.match?(/\A[a-z][a-z0-9_]{0,31}\z/)
+    next if File.read("lib/rack_api/resource_tables.rb").include?("      :#{target},")
+
+    system(RbConfig.ruby, "bin/generate", "resource", target, exception: true)
+  end
+  files["spec/factories/#{name}.rb"] = <<~RUBY
+    FactoryBot.define do
+      factory :#{singular}_input, class: Hash do
+        sequence(:external_id) { |index| "#{singular}_\#{index}" }
+        payload { #{literal.call(sample)} }
+        initialize_with { attributes }
+      end
+    end
+  RUBY
   files["repositories/#{singular}_repository.rb"] = <<~RUBY
     class #{model}Repository < RecordRepository
       TABLE = :#{name}
@@ -125,6 +158,11 @@ when "resource"
     RUBY
   end
   version = Dir["db/migrations/*.rb"].map { |file| File.basename(file).to_i }.max + 1
+  relations = references.map do |field, target|
+    "      column :#{field}, String, generated_always_as: Sequel.lit(\"payload ->> '#{field}'\"), null: false\n" \
+      "      foreign_key [:tenant_id, :#{field}], :#{target}, key: [:tenant_id, :external_id]\n" \
+      "      index [:tenant_id, :#{field}]\n"
+  end.join
   files[format("db/migrations/%03d_%s.rb", version, name)] = <<~RUBY
     Sequel.migration do
       change do
@@ -137,7 +175,7 @@ when "resource"
           column :updated_at, :timestamptz, null: false, default: Sequel::CURRENT_TIMESTAMP
           column :deleted_at, :timestamptz
           Integer :lock_version, null: false, default: 1
-          unique [:tenant_id, :external_id]
+    #{relations}      unique [:tenant_id, :external_id]
           index [:tenant_id, :id], where: { deleted_at: nil }
         end
       end
@@ -283,4 +321,5 @@ if doc
   File.write(registry, tables) if registry
   File.write("config/routes.rb", routes)
   File.write("docs/openapi.yaml", YAML.dump(JSON.parse(JSON.generate(doc))))
+  system(RbConfig.ruby, "bin/generate-client", exception: true)
 end

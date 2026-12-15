@@ -35,7 +35,8 @@ module RackApi
         @breaker = BREAKERS.compute_if_absent(url) { CircuitBreaker.new }
         @previous_secret = previous_secret
         @secret = secret
-        @http = Faraday.new(url: url, request: { open_timeout: 2, timeout: 5 })
+        ssl = ENV["WEBHOOK_CA_FILE"] ? { ca_file: ENV.fetch("WEBHOOK_CA_FILE") } : {}
+        @http = Faraday.new(url: url, ssl: ssl, request: { open_timeout: 2, timeout: 5 })
       end
 
       def deliver(event_id, data)

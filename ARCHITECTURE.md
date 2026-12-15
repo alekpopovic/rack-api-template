@@ -48,3 +48,36 @@ database locks before making network calls. An interrupted delivery can be
 repeated. Receivers deduplicate by delivery ID. Batch jobs store a committed
 offset per tenant. Each chunk locks one job row and updates its counters in the
 same transaction, allowing another worker to resume after a crash.
+
+## Operations profile
+
+The application mounts the admin panel and the client credentials grant
+separately from the v1 router. Admin authentication uses a dedicated Basic
+realm and cookie. Browser and JSON writes both require a session CSRF token.
+OAuth grants use a Redis token digest and recheck their PostgreSQL key on each
+request. The public API checks the verified tenant before any replay.
+
+```mermaid
+flowchart LR
+  Operator --> Admin
+  Admin --> Primary
+  API --> PgBouncer
+  PgBouncer --> Primary
+  PgBouncer --> Standby
+  Primary -->|WAL| Standby
+  Worker --> Primary
+  Worker --> Hook
+  API --> Tempo
+  Worker --> Tempo
+  Alloy --> Loki
+  Alloy --> Prometheus
+  Prometheus --> Grafana
+  Loki --> Grafana
+  Tempo --> Grafana
+```
+
+A durable request receipt and the record mutation commit on the same database
+connection. Read requests can use a replica. The API sets the tenant inside
+the resource transaction for row policies. The local worker and migration
+processes use the database owner account to operate across tenants. Use
+separate, appropriately scoped accounts when deploying.

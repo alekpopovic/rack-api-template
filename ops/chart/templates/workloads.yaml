@@ -57,6 +57,24 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 10
           {{- end }}
+{{- if and (eq $role "worker") $.Values.keda.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+spec:
+  scaleTargetRef:
+    name: {{ $name }}
+  minReplicaCount: {{ $.Values.replicas }}
+  maxReplicaCount: {{ $.Values.maxReplicas }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ $.Values.keda.prometheus | quote }}
+        threshold: {{ $.Values.keda.threshold | quote }}
+        query: {{ $.Values.keda.query | quote }}
+{{- else }}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -76,6 +94,7 @@ spec:
         target:
           type: Utilization
           averageUtilization: {{ $.Values.targetCPU }}
+{{- end }}
 {{- end }}
 ---
 apiVersion: v1

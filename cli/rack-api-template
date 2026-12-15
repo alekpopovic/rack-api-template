@@ -1,0 +1,63 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "optparse"
+require "securerandom"
+require "openssl"
+options = {}
+parser = OptionParser.new do |opts|
+  opts.banner = "rack-api-template new NAME [--postgres --sidekiq --jwt --monitoring --docker --all]"
+  %w[postgres sidekiq jwt monitoring docker all].each { |flag| opts.on("--#{flag}") { options[flag] = true } }
+end
+parser.parse!
+command, name = ARGV
+abort parser.to_s unless command == "new" && ARGV.size == 2 && name.match?(/\A[a-z][a-z0-9-]{0,47}\z/)
+abort "Destination exists" if File.exist?(name)
+root = File.expand_path("..", __dir__)
+spec = Gem.loaded_specs["rack-api-template"]
+files = if spec
+  Dir.glob("**/*", File::FNM_DOTMATCH, base: root).select { |file| File.file?(File.join(root, file)) }
+else
+  IO.popen(["git", "-C", root, "ls-files", "-z"], &:read).split("\0")
+end
+Dir.mkdir(name)
+files.each do |file|
+  next if file.start_with?("cli/", ".agents/", ".codex/", ".github/", ".kamal/") || file == "AGENTS.md"
+
+  dest = File.join(name, file)
+  FileUtils.mkdir_p(File.dirname(dest))
+  FileUtils.cp(File.join(root, file), dest, preserve: true)
+end
+Dir.chdir(name) do
+  system(RbConfig.ruby, "bin/setup", "--env-only", exception: true)
+  full = !!options["all"]
+  db = full || !!options["postgres"]
+  jobs = full || !!options["sidekiq"]
+  jwt = full || !!options["jwt"]
+  overrides = { APP_NAME: name, COMPOSE_PROJECT_NAME: name, LOCAL_MODE: full ? "platform" : db ? "up-db" : "up",
+    LOCAL_WORKER: jobs, JOBS_ENABLED: db && jobs, RECORDS_ENABLED: db, JWT_ENABLED: jwt,
+    ENABLE_EXAMPLE_JOBS: jobs, SIDEKIQ_WEB_ENABLED: jobs, BUNDLE_WITH: db || jwt ? "integrations" : "" }
+  if db
+    password = File.read(".env")[/^LOCAL_DB_PASSWORD=(.+)$/, 1]
+    overrides[:DATABASE_URL] = "postgres://rack:#{password}@127.0.0.1:5432/rack"
+  end
+  if jwt
+    File.umask(0o077)
+    FileUtils.mkdir_p("tmp/platform")
+    key = OpenSSL::PKey::RSA.generate(2048)
+    File.write("tmp/platform/issuer.key", key.to_pem)
+    File.write("tmp/platform/issuer.pem", key.public_key.to_pem)
+    overrides.merge!(OIDC_PUBLIC_KEY_FILE: "tmp/platform/issuer.pem", OIDC_ISSUER: "https://local.example.test", OIDC_AUDIENCE: "rack-api")
+  end
+  overrides[:METRICS_TOKEN] = SecureRandom.hex(32) if full || options["monitoring"]
+  contents = File.read(".env")
+  overrides.each do |key, value|
+    line = "#{key}=#{value}"
+    contents << "\n#{line}\n" unless contents.sub!(/^#{key}=.*$/, line)
+  end
+  File.write(".env", contents)
+  start = full ? "make platform" : options["docker"] ? "make up" : "make setup && make dev"
+  File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `#{start}`.\n")
+  puts "Created #{name}. Run cd #{name} && #{start}"
+end

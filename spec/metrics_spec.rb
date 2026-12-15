@@ -9,7 +9,7 @@ RSpec.describe(RackApi::Metrics, :http) do
     allow(redis).to(receive(:pipelined).and_yield(redis))
     allow(redis).to(receive(:call).and_return({}))
     allow(Sidekiq::Stats).to(receive(:new).and_return(double(failed: 1, dead_size: 2)))
-    allow(Sidekiq::Queue).to(receive(:new).and_return(double(latency: 0.2)))
+    allow(Sidekiq::Queue).to(receive(:new).and_return(double(latency: 0.2, size: 3)))
     get "/examples"
     expect(redis).to(have_received(:call).with("HINCRBY", "rack-api:http_metrics", "status_4xx", 1))
     get "/metrics"

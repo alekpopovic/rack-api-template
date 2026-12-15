@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "ipaddr"
+
 module RackApi
   class Settings
     attr_reader :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
@@ -10,12 +12,63 @@ module RackApi
       :max_threads, :web_concurrency, :sidekiq_concurrency, :sidekiq_timeout,
       :redis_options, :max_request_bytes, :cors_origins
 
+    attr_reader :admin_enabled, :admin_user, :admin_password, :admin_session, :admin_write,
+      :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
+      :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
+
+    def platform
+      @admin_enabled = boolean("ADMIN_ENABLED", false)
+      @admin_write = boolean("ADMIN_WRITE", false)
+      @managed_keys = boolean("MANAGED_KEYS", false)
+      @oauth = boolean("OAUTH_CLIENT_CREDENTIALS", false)
+      @key_days = integer("KEY_DAYS", 90, 1..365)
+      @audit_days = integer("AUDIT_DAYS", 0, 0..3650)
+      @durable = boolean("DURABLE_IDEMPOTENCY", false)
+      @replica = @env["READ_DATABASE_URL"].presence
+      @rls = boolean("TENANT_RLS", false)
+      @batch_limit = integer("TENANT_BATCH_LIMIT", 2, 1..64)
+      @dispatch_threads = integer("OUTBOX_THREADS", 1, 1..16)
+      @local_cache = integer("LOCAL_CACHE_SIZE", 0, 0..10_000)
+      @slow_ms = integer("SLOW_SQL_MS", 200, 1..60_000)
+      @query_budget = integer("SQL_QUERY_BUDGET", 25, 1..1000)
+      @compression = boolean("HTTP_COMPRESSION", false)
+      @allowlists = networks
+      raise ArgumentError, "READ_DATABASE_URL must target a PostgreSQL instance" if @replica && !@replica.match?(%r{\Apostgres(ql)?://})
+    end
+
+    def networks
+      value = JSON.parse(@env.fetch("CLIENT_NETWORKS", "{}"))
+      raise ArgumentError unless value.is_a?(Hash)
+
+      value.transform_values do |list|
+        raise ArgumentError unless list.is_a?(Array)
+
+        list.map { |cidr| IPAddr.new(cidr) }
+      end
+    rescue StandardError
+      raise ArgumentError, "Invalid CLIENT_NETWORKS", cause: nil
+    end
+
+    def allowed_ip?(tenant, address)
+      list = allowlists[tenant]
+      !list || list.any? { |network| network.include?(IPAddr.new(address.to_s)) }
+    rescue IPAddr::InvalidAddressError
+      false
+    end
+
+    def configured_clients
+      @clients.values.map(&:client).uniq.sort
+    end
+
+    private :platform, :networks
+
     def initialize(env)
       @env = env.to_h.freeze
       @environment = @env.fetch("RACK_ENV", "development")
       unless %w[development test production].include?(@environment)
         raise ArgumentError, "RACK_ENV must be development, test, or production"
       end
+      platform
       @examples_enabled = boolean("EXAMPLES_ENABLED", true)
       @jobs_enabled = boolean("JOBS_ENABLED", false)
       @audit_enabled = boolean("AUDIT_ENABLED", false)
@@ -92,7 +145,7 @@ module RackApi
     end
 
     def database_enabled?
-      @jobs_enabled || @audit_enabled || @records_enabled || @outbox_enabled || @retention_days.positive?
+      @managed_keys || @durable || @audit_days.positive? || @jobs_enabled || @audit_enabled || @records_enabled || @outbox_enabled || @retention_days.positive?
     end
 
     def production?
@@ -139,6 +192,12 @@ module RackApi
         required("OIDC_ISSUER")
         required("OIDC_AUDIENCE")
       end
+      if @admin_enabled
+        @admin_user = required("ADMIN_USERNAME")
+        @admin_password = required("ADMIN_PASSWORD", minimum: 24)
+        @admin_session = required("ADMIN_SESSION_SECRET", minimum: 64)
+      end
+      raise ArgumentError, "OAuth requires managed keys" if @oauth && !@managed_keys
       @clients = clients
       if sidekiq_web_enabled?
         sidekiq_web_username

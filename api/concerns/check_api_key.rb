@@ -13,11 +13,24 @@ module CheckApiKey
     RackApi::Deadline.remaining(request.env)
     settings = request.get_header("rack_api.settings")
     access = settings.access_for(request.headers["Api-Key"].to_s)
+    if !access && settings.managed_keys
+      secret = request.headers["Api-Key"].to_s
+      token = request.authorization.to_s[/\ABearer ([0-9a-f]{64})\z/, 1] if settings.oauth && secret.empty?
+      if token
+        id = RackApi::Middleware::Traffic.redis("GET", RackApi::TokenEndpoint.key(settings, token))
+        access = RackApi::Database.with_connection { |db| RackApi::KeyStore.new(db, settings).lookup(id: id) } if id
+      elsif secret.match?(/\A[0-9a-f]{64}\z/)
+        access = RackApi::Database.with_connection { |db| RackApi::KeyStore.new(db, settings).lookup(secret: secret) }
+      end
+    end
     unless access
       request.get_header("rack.logger").warn(event: "auth_failed", request_id: request.request_id)
       raise RackApi::Errors::RequestError.new("Invalid API key", status: 401, code: "API_KEY_ERROR")
     end
     client = access.client
+    unless settings.allowed_ip?(client, request.get_header("REMOTE_ADDR"))
+      raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
+    end
     operation = "#{controller_path}##{action_name}"
     scope = RackApi::Access.scope(controller_name, action_name)
     request.set_header("rack_api.client", client)
@@ -30,9 +43,10 @@ module CheckApiKey
     unless access.allowed?(scope)
       raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
     end
-    if settings.jwt_enabled
-      RackApi::Integrations::Identity.configured.authorize!(request.authorization, :allowed?,
+    if settings.jwt_enabled && !token
+      claims = RackApi::Integrations::Identity.configured.authorize!(request.authorization, :allowed?,
         { tenant_id: client, scope: scope }, policy: ScopePolicy)
+      request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end
     RackApi::Deadline.remaining(request.env)
   end

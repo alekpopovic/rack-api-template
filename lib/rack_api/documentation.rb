@@ -13,6 +13,11 @@ module RackApi
         document["components"]["securitySchemes"]["Bearer"] = { "type" => "http", "scheme" => "bearer", "bearerFormat" => "JWT" }
         document["security"] = [{ "ApiKey" => [], "Bearer" => [] }]
       end
+      if settings.oauth
+        document["components"]["securitySchemes"]["OAuth"] = { "type" => "oauth2",
+          "flows" => { "clientCredentials" => { "tokenUrl" => "/oauth/token", "scopes" => {} } } }
+        document["security"] << { "OAuth" => [] }
+      end
       @pages = {
         "/docs" => ["text/html; charset=utf-8", File.read(File.join(ROOT, "docs/index.html"))],
         "/openapi.json" => ["application/json", JSON.generate(document)],

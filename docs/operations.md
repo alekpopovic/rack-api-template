@@ -52,8 +52,8 @@ Behind a proxy this can be a shared address. Apply per-user IP limits at the
 trusted edge in that case. Health routes bypass these counters. Unavailable
 Redis returns 503 for enabled controls. A 429 includes Retry-After in seconds.
 
-For a retryable POST send an `Idempotency-Key` of 1–128 letters, digits or
-`._:-`. Repeat the same path, client, authorization, query string and JSON field
+For a retryable POST, PUT, PATCH or DELETE send an `Idempotency-Key` of 1–128 letters, digits or
+`._:-`. Repeat the same method, path, client, verified JWT identity, query string and JSON field
 order. Replays return `Idempotency-Replayed: true` with the current request ID.
 A changed payload or active reservation returns 409. Validation failures allow
 correction. An uncertain failure retains the reservation until expiry. Set TTL
@@ -250,7 +250,7 @@ expiry, matching tenant_id and the requested permission in the space-separated
 scope claim. Use a trusted HTTPS issuer. Discovery checks the issuer and uses
 its JWKS endpoint, refreshes keys every five minutes and throttles unknown-key
 refreshes to ten seconds. A configured public key file bypasses discovery.
-JWT authentication is additive to the API key and runs before idempotency replay.
+JWT authentication runs before replay for API key requests. See the [platform guide](platform.md) for OAuth client credentials.
 
 ## Batch operations and recovery
 
@@ -342,7 +342,7 @@ creates a delivery service and does not contact a destination.
 
 Run `make parallel` for independent RSpec processes, `make typecheck` for
 Steep checks of the policy signatures and `MUTANT_USAGE=opensource make mutation`
-for Records::Create and Batches::Submit. Use the appropriate Mutant usage
+for Records::Create, Records::Delete, Examples::Validate and Batches::Submit. Use the appropriate Mutant usage
 setting in derived projects. The extended image check runs a CRUD benchmark,
 terminates a disposable worker, verifies recovery and restores a database dump.
 `make scan` and `make sbom` use Trivy against IMAGE. CI uploads the CycloneDX

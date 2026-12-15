@@ -2,6 +2,8 @@
 
 module RackApi
   class Cache
+    LOCAL = Concurrent::Hash.new
+    LOCK = Mutex.new
     COUNTS = %w[hit miss stale].to_h { |key| [key, Concurrent::AtomicFixnum.new] }.freeze
     STORE = <<~LUA
       if redis.call("GET", KEYS[2]) ~= ARGV[1] then return 0 end
@@ -27,19 +29,29 @@ module RackApi
 
     def initialize(tenant, key, version: 1)
       @name = "#{RackApi.settings.app_name}:cache:v2:#{tenant}:#{Digest::SHA256.hexdigest(JSON.generate([key, version]))}"
+      # Only immutable record versions can be reused without contacting Redis.
+      @capacity = version.is_a?(Array) ? RackApi.settings.local_cache : 0
       @lock = "#{@name}:loading"
     end
 
     def invalidate
+      LOCK.synchronize { LOCAL.delete(@name) }
       Cache.redis("DEL", @name, @lock)
     end
 
     def fetch(ttl:, stale: 30)
       return yield if ttl.zero?
 
+      if @capacity.positive?
+        local = LOCK.synchronize { LOCAL[@name] }
+        return cached(JSON.parse(local), "hit") if local && JSON.parse(local)["expires"] > Time.now.to_f
+      end
       raw = Cache.redis("GET", @name)
       entry = JSON.parse(raw) if raw
-      return cached(entry, "hit") if entry && entry["expires"] > Time.now.to_f
+      if entry && entry["expires"] > Time.now.to_f
+        remember(raw)
+        return cached(entry, "hit")
+      end
 
       owner = SecureRandom.uuid
       acquired = Cache.redis("SET", @lock, owner, "NX", "EX", 15)
@@ -56,6 +68,7 @@ module RackApi
       data = yield
       if acquired
         value = ActiveSupport::JSON.encode(expires: Time.now.to_f + ttl, data: data)
+        remember(value)
         Cache.redis("EVAL", STORE, 2, @name, @lock, owner, value, ttl + stale)
       end
       data
@@ -64,6 +77,15 @@ module RackApi
     end
 
     private
+
+    def remember(value)
+      return if @capacity.zero? || value.bytesize > 65_536
+
+      LOCK.synchronize do
+        LOCAL.shift while LOCAL.size >= @capacity
+        LOCAL[@name] = value
+      end
+    end
 
     def cached(entry, kind)
       COUNTS.fetch(kind).increment

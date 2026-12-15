@@ -7,7 +7,7 @@ class Examples::Validate < ApplicationService
 
   def call(input)
     result = @contract.call(input)
-    raise RackApi::Errors::ValidationError, result.errors.to_h if result.failure?
+    raise RackApi::Errors::ValidationError, result.errors if result.failure?
 
     { email: result[:email], valid: true }
   end

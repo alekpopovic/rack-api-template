@@ -19,6 +19,7 @@ Sidekiq.configure_server do |config|
   schedule = config[:scheduler]&.fetch(:schedule, {})
   schedule&.delete(:dispatch_outbox) unless RackApi.settings.outbox_enabled
   schedule&.delete(:cleanup) if RackApi.settings.retention_days.zero?
+  schedule&.delete(:maintain_operations) unless RackApi.settings.database_enabled?
   schedule&.delete(:process_batches) unless RackApi.settings.jobs_enabled
   if RackApi.settings.example_jobs_enabled?
     entry = config[:scheduler]&.dig(:schedule, :hello_world)

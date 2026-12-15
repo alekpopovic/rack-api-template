@@ -47,6 +47,37 @@ end
 db = RackApi::Database.connect(url)
 version = db.table_exists?(:schema_info) ? db[:schema_info].get(:version) : 0
 case command
+when "warm"
+  RackApi::ResourceTables::ALL.each do |table|
+    klass = Class.new(RecordRepository)
+    klass.const_set(:TABLE, table)
+    db[table].where(deleted_at: nil).reverse(:updated_at).limit(100).select(:tenant_id, :external_id).all.each do |row|
+      klass.new(db, tenant: row[:tenant_id]).find(row[:external_id])
+    end
+  end
+when "diagram"
+  puts "erDiagram"
+  db.tables.sort.each do |table|
+    puts "  #{table} {"
+    db.schema(table).each { |key, info| puts "    #{info[:type] || 'value'} #{key}" }
+    puts "  }"
+    db.foreign_key_list(table).each { |fk| puts "  #{fk[:table]} ||--o{ #{table} : #{fk[:columns].join('_')}" }
+  end
+when "profile"
+  db.fetch(<<~SQL).each { |row| puts JSON.generate(row) }
+    SELECT relname, n_live_tup, seq_scan, idx_scan, seq_tup_read,
+        n_live_tup >= 1000 AND seq_scan > COALESCE(idx_scan, 0) AS review_indexes
+    FROM pg_stat_user_tables ORDER BY seq_tup_read DESC
+  SQL
+when "rls"
+  db.transaction do
+    RackApi::ResourceTables::ALL.each do |table|
+      name = db.literal(Sequel.identifier(table))
+      db.run("ALTER TABLE #{name} ENABLE ROW LEVEL SECURITY")
+      db.run("DROP POLICY IF EXISTS rack_tenant ON #{name}")
+      db.run("CREATE POLICY rack_tenant ON #{name} USING (tenant_id = current_setting('rack.tenant', true)) WITH CHECK (tenant_id = current_setting('rack.tenant', true))")
+    end
+  end
 when "analyze"
   db.run("ANALYZE")
 when "size"

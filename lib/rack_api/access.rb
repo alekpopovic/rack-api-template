@@ -7,7 +7,7 @@ module RackApi
       "editor" => %w[read create update delete cancel],
       "admin" => %w[*],
     }.freeze
-    ACTIONS = { "index" => "read", "show" => "read", "destroy" => "delete", "bulk_update" => "update",
+    ACTIONS = { "events" => "read", "index" => "read", "show" => "read", "destroy" => "delete", "bulk_update" => "update",
       "retry_job" => "retry", "bulk_create" => "create" }.freeze
 
     attr_reader :id, :client, :limit

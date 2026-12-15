@@ -77,9 +77,16 @@ module V1
       settings = request.get_header("rack_api.settings")
       return not_found unless settings.records_enabled
 
-      RackApi::Database.with_connection do |db|
-        @repository = self.class::REPOSITORY.new(db, tenant: self.class::POLICY.tenant(request), publish: settings.outbox_enabled, settings: settings)
-        yield
+      tenant = self.class::POLICY.tenant(request)
+      RackApi::Database.resource(settings, tenant, read: request.get? || request.head?) do |db|
+        @repository = self.class::REPOSITORY.new(db, tenant: tenant, publish: settings.outbox_enabled, settings: settings)
+        begin
+          yield
+        rescue StandardError => error
+          raise unless defined?(Sequel::ForeignKeyConstraintViolation) && error.is_a?(Sequel::ForeignKeyConstraintViolation)
+
+          raise RackApi::Errors::ValidationError, { payload: ["invalid or referenced resource"] }
+        end
       end
     end
 
@@ -115,6 +122,10 @@ module V1
 
     def respond_record(row, status = :ok)
       response.set_header("ETag", %("#{row[:lock_version]}"))
+      if status == :ok && (request.get? || request.head?)
+        tags = request.headers["If-None-Match"].to_s.split(",").map { |tag| tag.strip.delete_prefix("W/") }
+        return head(:not_modified) if tags.include?("*") || tags.include?(response.get_header("ETag"))
+      end
       render_success(serialize(row), status: status)
     end
   end

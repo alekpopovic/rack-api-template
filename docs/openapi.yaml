@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rack API
-  version: 1.2.0
+  version: 2.0.0
 security:
 - ApiKey: []
 paths:
@@ -351,6 +351,10 @@ paths:
     get:
       summary: Read a record
       parameters:
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
       - in: path
         name: id
         required: true
@@ -358,6 +362,8 @@ paths:
           type: string
           pattern: ^[a-zA-Z0-9_-]{1,128}$
       responses:
+        '304':
+          description: Unchanged version
         '200':
           description: Success
           content:
@@ -390,6 +396,10 @@ paths:
     put:
       summary: Replace the payload
       parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
       - in: path
         name: id
         required: true
@@ -451,6 +461,10 @@ paths:
     patch:
       summary: Merge top-level payload fields
       parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
       - in: path
         name: id
         required: true
@@ -512,6 +526,10 @@ paths:
     delete:
       summary: Soft delete a record
       parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
       - in: path
         name: id
         required: true
@@ -734,6 +752,26 @@ paths:
         schema:
           type: string
         in: path
+  /api/v1/jobs/{id}/events:
+    get:
+      summary: Stream up to ten job progress events, reconnect for further updates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Job progress as server-sent events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: Authentication required
+        '404':
+          description: Unknown job
   /api/v1/jobs/{id}/cancel:
     post:
       summary: Cancel an active batch
@@ -882,6 +920,10 @@ paths:
     delete:
       summary: Purge a soft-deleted record using its deletion ETag
       parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
       - in: path
         name: id
         required: true
@@ -1096,6 +1138,16 @@ components:
     BatchRequest:
       type: object
       properties:
+        run_at:
+          type: string
+          format: date-time
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 9
+        depends_on:
+          type: string
+          pattern: ^[a-f0-9-]{36}$
         external_ids:
           type: array
           minItems: 1

@@ -38,17 +38,30 @@ jobs:
       - name: Unit, request and isolated PostgreSQL tests
         run: make coverage
       - name: Mutation testing
-        if: vars.MUTANT_USAGE != ''
         env:
-          MUTANT_USAGE: ${{ vars.MUTANT_USAGE }}
+          MUTANT_USAGE: ${{ vars.MUTANT_USAGE || 'opensource' }}
         run: make mutation
       - name: Benchmark YJIT and validate latency budget
         run: make benchmark
+      - name: Compare latency and allocations to the base revision
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_REF:bin/benchmark" 2>/dev/null; then
+            make regression
+          fi
+      - name: Check retained Ruby objects after repeated requests
+        run: bundle exec bin/memory-check
+      - name: Build the template gem and clients
+        run: make package generate-client
       - name: Check Compose configuration
         run: ./bin/setup --env-only && docker compose -f compose.yaml -f ops/compose.yaml config --no-env-resolution --quiet
       - name: Check optional services and deployment manifests
         run: |
           docker compose -f compose.yaml -f compose.db.yaml -f compose.tools.yaml --profile tools --profile workers config --quiet
+          bundle exec bin/platform
+          bin/platform-compose config --quiet
+          helm template rack-api ops/chart --set keda.enabled=true --set migrate=true >/dev/null
           make deploy-check
       - name: Audit dependencies
         run: bundle exec bundle-audit check --update

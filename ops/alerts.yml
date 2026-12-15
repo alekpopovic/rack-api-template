@@ -131,3 +131,45 @@ groups:
     labels:
       severity: warning
     for: 2m
+  - uid: rack-budget
+    title: Error budget burn exceeds 10x the 99.9 percent objective
+    condition: B
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        expr: sum(rate(rack_http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(rack_http_requests_total[5m])), 0.01)
+        instant: true
+        intervalMs: 15000
+        maxDataPoints: 43200
+        refId: A
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        type: threshold
+        expression: A
+        refId: B
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.01
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    annotations:
+      summary: Error budget burn exceeds 10x the 99.9 percent objective
+    labels:
+      severity: warning
+    for: 2m

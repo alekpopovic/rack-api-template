@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${KUBE_CONTEXT:?Set an explicit context}" "${IMAGE:?Set the verified image}" "${NAMESPACE:?Set the release namespace}"
+[[ "$NAMESPACE" =~ ^[a-z][a-z0-9-]*$ ]] || exit 2
+args=(--kube-context "$KUBE_CONTEXT" --namespace "$NAMESPACE")
+rollback=--atomic
+if [[ "$(helm upgrade --help)" == *--rollback-on-failure* ]]; then rollback=--rollback-on-failure; fi
+helm upgrade --install rack-api ops/chart "${args[@]}" "$rollback" --wait --timeout 5m --set-string image="$IMAGE" --set migrate=true --set keda.enabled="${KEDA_ENABLED:-true}" "$@"

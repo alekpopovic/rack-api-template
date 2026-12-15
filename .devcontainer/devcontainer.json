@@ -1,0 +1,11 @@
+{
+  "name": "Rack API",
+  "image": "ruby:4.0.10",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "forwardPorts": [3000, 3030, 8025],
+  "postCreateCommand": "BUNDLE_FROZEN=true make setup && make integrations",
+  "customizations": {"vscode": {"extensions": ["Shopify.ruby-lsp"]}}
+}

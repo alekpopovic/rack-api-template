@@ -12,6 +12,13 @@ RSpec.describe(Batches::Submit) do
     end
   end
 
+  it "preserves scheduling, priority and dependency" do
+    repository = instance_double(BatchRepository)
+    options = { run_at: "2028-01-01T12:00:00Z", priority: 6, depends_on: SecureRandom.uuid }
+    expect(repository).to(receive(:enqueue).with(["item"], **options).and_return(:queued))
+    expect(described_class.new(repository).call(options.merge(external_ids: ["item"]))).to(eq(:queued))
+  end
+
   it "rejects malformed IDs before scheduling" do
     service = described_class.new(instance_double(BatchRepository))
     expect { service.call({ "external_ids" => ["bad id"] }) }.to(raise_error(RackApi::Errors::ValidationError) do |error|

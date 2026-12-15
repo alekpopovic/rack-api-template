@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec 9>tmp/platform/maintenance.lock
+flock -n 9 || exit 0
+while [[ -f tmp/platform/enabled ]] && docker inspect -f '{{.State.Running}}' rackplatform-api-1 2>/dev/null | grep -qx true; do
+  if [[ ! -e tmp/platform/last-backup ]] || [[ -n $(find tmp/platform/last-backup -mmin +1439) ]]; then
+    if BUNDLE_WITH=integrations bundle exec bin/platform-task rotate &&
+        bundle exec bin/platform-task backup; then
+      touch tmp/platform/last-backup
+    fi
+  fi
+  sleep 60
+done

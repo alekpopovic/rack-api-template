@@ -1,6 +1,11 @@
-image: popac/rack-api:v1.2.0
+image: popac/rack-api:v2.0.0
 secretName: rack-api-env
 migrate: false
 replicas: 2
 maxReplicas: 8
 targetCPU: 70
+keda:
+  enabled: false
+  prometheus: http://prometheus:9090
+  threshold: "25"
+  query: '(sum(max by (queue) (rack_queue_depth)) or vector(0)) + (max(rack_batches_active) or vector(0)) + (max(rack_outbox_pending) or vector(0))'

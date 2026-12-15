@@ -54,6 +54,121 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "defers dependent and scheduled jobs and streams completed progress" do
+      allow(settings).to(receive(:jobs_enabled).and_return(true))
+      allow(RackApi).to(receive(:settings).and_return(settings))
+      url = "/api/v1/jobs"
+      post url, JSON.generate(external_ids: ["a"], run_at: "bad")
+      check(422)
+      post url, JSON.generate(external_ids: ["a"], priority: 2, run_at: (Time.now + 150).utc.iso8601)
+      check(202)
+      id = json_body.dig("data", "id")
+      post url, JSON.generate(external_ids: ["b"], depends_on: id)
+      check(202)
+      child = json_body.dig("data", "id")
+      batch = BatchRepository.new(db, tenant: "default")
+      expect(batch.step(id)).to(be(false))
+      expect(batch.step(child)).to(be(false))
+      db[:batch_jobs].where(id: id).update(run_at: Time.now - 10)
+      2.times { ProcessBatchJob.new.perform }
+      get "#{url}/#{child}/events"
+      expect(last_response.body).to(include("event: progress", "completed", "depends_on", id))
+      header "Api-Key", "other" * 8
+      get "#{url}/#{child}/events"
+      check(404)
+    end
+
+    it "expires audit rows and key grants without removing recent events" do
+      allow(settings).to(receive(:audit_days).and_return(3))
+      allow(RackApi).to(receive(:settings).and_return(settings))
+      key = RackApi::KeyStore.new(db, settings).issue("shop", "reader")
+      db[:managed_keys].where(id: key[:id]).update(expires_at: Time.now - 10)
+      [Time.now, Time.now - 900_000].each do |time|
+        db[:audit_entries].insert(tenant_id: "shop", key_id: key[:id], operation: "read", request_id: "test", status: 200, created_at: time)
+      end
+      MaintainOperationsJob.new.perform
+      expect(db[:managed_keys].get(:revoked_at)).not_to(be_nil)
+      expect(db[:audit_entries].count).to(eq(1))
+    end
+
+    it "requires administrative credentials and a CSRF token for key rotation, revocation and management" do
+      config = settings_for("DATABASE_URL" => ENV.fetch("TEST_DATABASE_URL"), "ADMIN_ENABLED" => "true",
+        "ADMIN_USERNAME" => "operator", "ADMIN_PASSWORD" => SecureRandom.hex, "ADMIN_SESSION_SECRET" => SecureRandom.hex(64),
+        "MANAGED_KEYS" => "true", "ADMIN_WRITE" => "true", "OAUTH_CLIENT_CREDENTIALS" => "true")
+      client = Rack::Test::Session.new(Rack::MockSession.new(RackApi::Application.build(settings: config, logger: logger)))
+      client.get("/admin")
+      expect(client.last_response.status).to(eq(401))
+      client.basic_authorize(config.admin_user, config.admin_password)
+      RackApi::Admin::PAGES.each do |page|
+        client.get("/admin/#{page}")
+        expect(client.last_response.status).to(eq(200), log_output.string.lines.last(3).join)
+      end
+      client.header("Accept", "application/json")
+      client.get("/admin/keys")
+      csrf = JSON.parse(client.last_response.body).fetch("csrf")
+      issue = { action: "issue", role: "reader", tenant: "demo" }
+      client.post("/admin/keys", issue)
+      expect(client.last_response.status).to(eq(403))
+      client.post("/admin/keys", issue.merge(csrf: csrf))
+      key = JSON.parse(client.last_response.body).fetch("data")
+      expect(db[:managed_keys].first.to_s).not_to(include(key["secret"]))
+      client.post("/admin/flags", { csrf: csrf, action: "flag", id: "beta", enabled: "true" })
+      expect(db[:feature_flags].get(:enabled)).to(be(true))
+      client.get("/admin/clients")
+      expect(client.last_response.body).to(include("demo"))
+      service = Rack::Test::Session.new(Rack::MockSession.new(RackApi::Application.build(settings: config, logger: logger)))
+      service.header("Api-Key", key["secret"])
+      service.get("/api/v1/examples")
+      expect(service.last_response.status).to(eq(200))
+      store = {}
+      allow(RackApi::Middleware::Traffic).to(receive(:redis)) do |command, name, value, *|
+        case command
+        when "SET" then store[name] = value
+        when "GET" then store[name]
+        else 1
+        end
+      end
+      service.header("Api-Key", nil)
+      service.basic_authorize(key["id"], key["secret"])
+      service.post("/oauth/token", { grant_type: "client_credentials" })
+      token = JSON.parse(service.last_response.body).fetch("access_token")
+      service.header("Authorization", "Bearer #{token}")
+      service.get("/api/v1/examples")
+      expect(service.last_response.status).to(eq(200))
+      client.header("Content-Type", "application/json")
+      client.header("X-CSRF-Token", csrf)
+      client.post("/admin/keys", JSON.generate(action: "rotate", id: key.fetch("id")))
+      replacement = JSON.parse(client.last_response.body).fetch("data")
+      service.get("/api/v1/examples")
+      expect(service.last_response.status).to(eq(401))
+      client.post("/admin/keys", JSON.generate(action: "revoke", id: replacement.fetch("id")))
+      expect(db[:managed_keys].where(revoked_at: nil).count).to(eq(0))
+      expect(log_output.string).not_to(include(key["secret"]))
+    end
+
+    it "stores successful writes and ETags in PostgreSQL with method separation" do
+      allow(settings).to(receive(:durable).and_return(true))
+      allow(settings).to(receive(:idempotency_ttl).and_return(60))
+      allow(settings).to(receive(:rls).and_return(true))
+      header "Idempotency-Key", "stable"
+      2.times { post path, JSON.generate(record) }
+      check(201)
+      expect(last_response["Idempotency-Replayed"]).to(eq("true"))
+      header "If-None-Match", '"1"'
+      get "#{path}/item"
+      expect(last_response.status).to(eq(304))
+      header "If-None-Match", nil
+      header "If-Match", '"1"'
+      2.times { patch "#{path}/item", JSON.generate(payload: { a: 2 }) }
+      check(200)
+      expect(last_response["Idempotency-Replayed"]).to(eq("true"))
+      header "If-Match", '"2"'
+      2.times { delete "#{path}/item" }
+      check(204)
+      expect(last_response["Idempotency-Replayed"]).to(eq("true"))
+      expect(db[:request_receipts].count).to(eq(3))
+    end
+
     it "queues one unique batch, resumes between chunks and isolates history" do
       allow(settings).to(receive(:jobs_enabled).and_return(true))
       allow(settings).to(receive(:audit_enabled).and_return(true))
@@ -134,11 +249,12 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
     it "fans out only subscribed events and respects retry hints" do
       target = { url: "https://example.test", tenant: "default", events: ["record.created"], secret: SecureRandom.hex }
       subscriptions = RackApi::Subscriptions.new("WEBHOOK_SUBSCRIPTIONS" =>
-        JSON.generate(a: target, b: target, c: target.merge(tenant: "other"), d: target.merge(events: [])))
+        JSON.generate(a: target, b: target.merge(version: 2), c: target.merge(tenant: "other"), d: target.merge(events: [])))
       allow(settings).to(receive(:subscriptions).and_return(subscriptions))
       post path, JSON.generate(record)
       expect(db[:outbox_events].order(:destination).select_map(:destination)).to(eq(["a", "b"]))
-      expect(db[:outbox_events].first[:payload]["schema_version"]).to(eq(1))
+      expect(db[:outbox_events].first(destination: "a")[:payload]["schema_version"]).to(eq(1))
+      expect(db[:outbox_events].first(destination: "b")[:payload].to_h).to(include("schema_version" => 2, "event_id" => be_a(String)))
       allow(webhook).to(receive(:deliver).and_raise(RackApi::Integrations::Webhook::RetryLater.new("900")))
       Outbox.new(db).dispatch(webhook)
       expect(db[:outbox_events].max(:available_at)).to(be > Time.now + 890)

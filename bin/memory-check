@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+ENV["RACK_ENV"] = "test"
+require_relative "../config/boot"
+settings = RackApi::Settings.new("RACK_ENV" => "test", "CLIENT_API_KEY" => SecureRandom.hex(32))
+client = Rack::MockRequest.new(RackApi::Application.build(settings: settings, logger: Logger.new(File::NULL)))
+samples = 6.times.map do
+  250.times do
+    abort "Request failed" unless client.get("/api/v1/examples", "HTTP_API_KEY" => settings.api_key).status == 200
+  end
+  GC.start(full_mark: true, immediate_sweep: true)
+  GC.stat(:heap_live_slots)
+end
+puts JSON.generate(live_slots: samples)
+abort "Sustained retained-object growth" if samples.drop(1).each_cons(2).all? { |a,b| b > a + 200 }

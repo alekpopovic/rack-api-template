@@ -1,0 +1,57 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "dotenv"
+require "securerandom"
+require "json"
+require "net/http"
+require "fileutils"
+Dir.chdir(File.expand_path("..", __dir__))
+File.umask(0o077)
+config = Dotenv.parse(".env", ".env.platform")
+abort "Run make platform first" unless config["PLATFORM_APP_PASSWORD"]
+port = Integer(config.fetch("PORT", 3000))
+db = "postgres://rack:#{config.fetch('LOCAL_DB_PASSWORD')}@127.0.0.1:#{config.fetch('LOCAL_DB_PORT', '5432')}/rack"
+case ARGV.first
+when "rotate"
+  exec({ "DATABASE_URL"=>db, "BUNDLE_WITH"=>"integrations" }, RbConfig.ruby, "bin/rotate-key", "local_reader", "tmp/platform/reader.json")
+when "backup"
+  exec({ "DATABASE_URL"=>db, "AWS_ACCESS_KEY_ID"=>"racklocal", "AWS_SECRET_ACCESS_KEY"=>config.fetch("LOCAL_S3_SECRET"),
+    "AWS_DEFAULT_REGION"=>"us-east-1", "AWS_ENDPOINT_URL"=>"http://127.0.0.1:9000","BACKUP_BUCKET"=>"rack-local",
+    "APP_NAME"=>"rackplatform", "AWS_EC2_METADATA_DISABLED"=>"true", "AWS_CONFIG_FILE"=>"/dev/null", "AWS_SHARED_CREDENTIALS_FILE"=>"/dev/null", "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"=>"false", "AWS_ENDPOINT_URL_S3"=>"http://127.0.0.1:9000" }, "bin/backup")
+when "token"
+  require "jwt"
+  require "openssl"
+  key = OpenSSL::PKey::RSA.new(File.read("tmp/platform/issuer.key"))
+  scopes = %w[examples:read examples:validate records:read records:update records:create records:delete records:purge records:restore jobs:create jobs:read jobs:cancel jobs:retry]
+  claims = {tenant_id:"default", sub:"local", exp:Time.now.to_i + 900, iss:"https://local.example.test", aud:"rack-api", scope:scopes.join(" ")}
+  token = JWT.encode(claims, key, "RS256")
+  File.write("tmp/platform/headers", "Api-Key: #{config.fetch('CLIENT_API_KEY')}\nAuthorization: Bearer #{token}\n")
+  puts "Use curl -H @tmp/platform/headers http://127.0.0.1:#{port}/api/v1/records for 15 minutes."
+when "check"
+  http = Net::HTTP.new("127.0.0.1",port,nil)
+  ready = 30.times.any? do
+    begin
+      break true if http.get("/health/ready").code == "200"
+    rescue IOError, SystemCallError
+      # Rerun may still be replacing Puma after a source change.
+    end
+    sleep 1
+    false
+  end
+  abort "API is not ready" unless ready
+  req = Net::HTTP::Get.new("/admin/overview")
+  req.basic_auth(config.fetch("ADMIN_USERNAME"),config.fetch("ADMIN_PASSWORD"))
+  abort "Admin unavailable" unless http.request(req).code=="200"
+  headers = File.readlines("tmp/platform/headers", chomp:true).to_h { |line| line.split(": ",2) }
+  id = SecureRandom.uuid
+  res = http.post("/api/v1/records", JSON.generate(external_id:id,payload:{example:true}),headers.merge("Content-Type"=>"application/json","Idempotency-Key"=>id))
+  abort "Write failed #{res.code}" unless res.code=="201"
+  abort "Replica failed" unless 20.times.any? { sleep 0.25; http.get("/api/v1/records/#{id}",headers).code=="200" }
+  res = http.delete("/api/v1/records/#{id}",headers.merge("If-Match"=>res["ETag"]))
+  abort "Delete failed #{res.code}" unless res.code=="204"
+  abort "Purge failed" unless http.delete("/api/v1/records/#{id}/purge",headers.merge("If-Match"=>res["ETag"])).code=="204"
+  puts "Admin, JWT, tenant writes, replica reads and cleanup passed."
+else
+  abort "Choose token, check or backup"
+end

@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+db = RackApi::Database.pool
+db.transaction do
+  { "rack_app" => ["PLATFORM_APP_PASSWORD", "NOREPLICATION"], "replicator" => ["PLATFORM_REPLICATION_PASSWORD", "REPLICATION"] }.each do |role, (key, permission)|
+    next if db[:pg_roles].where(rolname: role).any?
+    db.run("CREATE ROLE #{role} LOGIN #{permission} PASSWORD #{db.literal(ENV.fetch(key))}")
+  end
+  db.run("GRANT USAGE ON SCHEMA public TO rack_app")
+  db.run("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO rack_app")
+  db.run("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO rack_app")
+  db.run("ALTER ROLE rack_app SET statement_timeout = '10s'")
+  db.run("ALTER ROLE rack_app SET lock_timeout = '2s'")
+end

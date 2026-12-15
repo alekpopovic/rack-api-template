@@ -10,9 +10,12 @@ module RackApi
       def publish_many(db, tenant, type, items, subscriptions:)
         targets = subscriptions.matches(tenant, type)
         rows = items.flat_map do |data|
-          payload = Sequel.pg_jsonb(data.merge(tenant_id: tenant, type: type, schema_version: 1))
+          event_id = SecureRandom.uuid
           targets.map do |destination|
-            { id: SecureRandom.uuid, destination: destination, payload: payload }
+            version = subscriptions.version(destination)
+            payload = data.merge(tenant_id: tenant, type: type, schema_version: version)
+            payload.merge!(event_id: event_id, occurred_at: Time.now.utc.iso8601(6)) if version == 2
+            { id: SecureRandom.uuid, destination: destination, payload: Sequel.pg_jsonb(payload) }
           end
         end
         db[:outbox_events].multi_insert(rows) unless rows.empty?

@@ -14,6 +14,7 @@ scope "/api" do
       post "examples/validate", to: "examples#validate"
     end
     resources :jobs, only: [:show, :create], format: false do
+      get "events", on: :member
       post "cancel", on: :member
       post "retry", on: :member, action: :retry_job
     end

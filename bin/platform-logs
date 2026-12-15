@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec 9>tmp/platform/logs.lock
+flock -n 9 || exit 0
+exec bin/platform-compose logs --follow --tail=50 --no-color --no-log-prefix api sidekiq critical >> log/compose.log

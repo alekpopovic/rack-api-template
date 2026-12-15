@@ -43,7 +43,7 @@ RSpec.describe("Application setup and boot") do
       abort "Wrong concurrency" unless Sidekiq.default_configuration.concurrency == 3
     RUBY_CODE
     _, error, status = Open3.capture3({ "RACK_ENV" => "production", "ENABLE_EXAMPLE_JOBS" => nil,
-      "JOBS_ENABLED" => nil, "OUTBOX_ENABLED" => nil, "RETENTION_DAYS" => nil,
+      "JOBS_ENABLED" => nil, "RECORDS_ENABLED" => nil, "AUDIT_ENABLED" => nil, "MANAGED_KEYS" => nil, "DURABLE_IDEMPOTENCY" => nil, "AUDIT_DAYS" => nil, "OUTBOX_ENABLED" => nil, "RETENTION_DAYS" => nil,
       "CLIENT_API_KEY" => nil, "SIDEKIQ_WEB_ENABLED" => nil, "SIDEKIQ_CONCURRENCY" => "3" },
       RbConfig.ruby, "-e", script, chdir: RackApi::ROOT)
     expect(status.success?).to(be(true), error)
