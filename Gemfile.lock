@@ -19,12 +19,12 @@ GEM
       rails-html-sanitizer (~> 1.6, >= 1.7.2)
     activesupport (8.0.5.2)
       base64
-      benchmark (>= 0.3)
       bigdecimal
       concurrent-ruby (~> 1.0, >= 1.3.1)
       connection_pool (>= 2.2.5)
       drb
       i18n (>= 1.6, < 2)
+      json
       logger (>= 1.4.2)
       minitest (>= 5.1)
       securerandom (>= 0.3)
@@ -125,7 +125,7 @@ GEM
       drb (~> 2.0)
       prism (>= 1.5, < 3)
     nio4r (2.7.4)
-    nokogiri (1.19.7-aarch64-linux-gnu)
+    nokogiri (1.19.4-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
       racc (~> 1.4)
@@ -152,11 +152,10 @@ GEM
     psych (5.2.6)
       date
       stringio
-    puma (7.2.1)
+    puma (8.0.2)
       nio4r (~> 2.0)
-    raabro (1.4.0)
-    racc (1.8.1)
-    rack (3.2.9)
+    racc (1.7.3)
+    rack (3.0.10)
     rack-cors (2.0.2)
       rack (>= 2.0.0)
     rack-session (2.1.2)
@@ -180,13 +179,14 @@ GEM
       ffi (~> 1.0)
     rdoc (6.13.1)
       psych (>= 4.0.0)
-    redis-client (0.24.0)
+    redis-client (0.30.1)
       connection_pool
     regexp_parser (2.10.0)
     reline (0.6.1)
       io-console (~> 0.5)
     rerun (0.14.0)
       listen (~> 3.0)
+    rexml (3.3.9)
     rspec (3.13.0)
       rspec-core (~> 3.13.0)
       rspec-expectations (~> 3.13.0)
@@ -221,7 +221,7 @@ GEM
     rufus-scheduler (3.9.2)
       fugit (~> 1.1, >= 1.11.1)
     securerandom (0.4.1)
-    sidekiq (8.0.3)
+    sidekiq (8.0.10)
       connection_pool (>= 2.5.0)
       json (>= 2.9.0)
       logger (>= 1.6.2)
@@ -229,9 +229,10 @@ GEM
       redis-client (>= 0.23.2)
     sidekiq-scheduler (6.0.0)
       rufus-scheduler (~> 3.2)
-      sidekiq (>= 7.3, < 9)
-    stringio (3.1.7)
-    thor (1.5.0)
+      sidekiq (>= 6, < 8)
+      tilt (>= 1.4.0, < 3)
+    stringio (3.1.1)
+    tilt (2.4.0)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
     unicode-display_width (3.1.4)
@@ -239,7 +240,8 @@ GEM
     unicode-emoji (4.2.0)
     uri (1.1.2)
     useragent (0.16.11)
-    zeitwerk (2.7.2)
+    webrick (1.8.2)
+    zeitwerk (2.6.17)
 
 PLATFORMS
   aarch64-linux-gnu
@@ -262,7 +264,7 @@ DEPENDENCIES
   factory_bot
   faker
   foreman
-  puma (~> 7.2, >= 7.2.1)
+  puma (~> 8.0)
   rack-cors
   rack-session
   rack-test
