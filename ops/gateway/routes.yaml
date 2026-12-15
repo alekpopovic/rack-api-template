@@ -1,0 +1,49 @@
+http:
+  routers:
+    records:
+      rule: PathPrefix(`/api/v1/records`)
+      middlewares: [cors, records-limit, version]
+      service: rack
+    api:
+      rule: PathPrefix(`/api/v1/`)
+      middlewares: [cors, version]
+      service: rack
+    legacy:
+      rule: PathPrefix(`/v1/`)
+      middlewares: [cors, records-limit, prefix, version, legacy-warning]
+      service: rack
+    probes:
+      rule: Path(`/health/live`) || Path(`/health/ready`)
+      service: rack
+  middlewares:
+    prefix:
+      addPrefix:
+        prefix: /api
+    records-limit:
+      rateLimit:
+        average: 60
+        period: 1m
+        burst: 15
+    version:
+      headers:
+        customRequestHeaders:
+          X-API-Version: v1
+        customResponseHeaders:
+          X-API-Version: v1
+    legacy-warning:
+      headers:
+        customResponseHeaders:
+          Link: '</api/v1/>; rel="successor-version"'
+          Warning: '299 rack "Use /api/v1/"'
+    cors:
+      headers:
+        accessControlAllowMethods: [GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS]
+        accessControlAllowHeaders: [Content-Type, Api-Key, Authorization, X-Request-ID, Idempotency-Key, If-Match, If-None-Match, Prefer, Accept-Language]
+        accessControlExposeHeaders: [ETag, Retry-After, X-Request-ID, Deprecation, Sunset, X-API-Version]
+        accessControlAllowOriginList: ["http://localhost:5173"]
+        addVaryHeader: true
+  services:
+    rack:
+      loadBalancer:
+        servers:
+          - url: http://api:3000

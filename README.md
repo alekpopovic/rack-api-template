@@ -386,3 +386,6 @@ The operations job samples relation sizes with 90 days of retention. Admin Table
 TENANT_PRIORITIES adds per-client weights to job priority. Pollers prefer work untouched for five minutes and resume from the last committed chunk. Use the KEDA worker scaler in ops/chart with Prometheus for dynamic replicas. Admin Edges builds a dependent job from selected nodes. Schedules previews five occurrences. Jobs accepts atomic group operations and estimates remaining time from elapsed time and completed items.
 
 Admin overview compares 15-minute, hourly and daily audit windows. Drag widgets or hide focused cards with Delete. Press / to search by tenant or exact identifier. Sessions shows recent authenticated operator activity within the idle window.
+
+### Optional Traefik gateway
+Run docker compose -f compose.yaml -f compose.gateway.yaml up -d gateway on the development stack. Use port 8088. Traefik watches ops/gateway, transforms /v1/ to /api/v1/, adds version headers and applies CORS and an IP rate limit. Align CORS_ORIGINS with the gateway. Keep client, endpoint and plan budgets in Rack. In an isolated synthetic environment only, mount ops/mirror.test.yaml alongside routes.yaml and provide a shadow service. Only GET /health/live is mirrored. Send synthetic traffic without credentials or query parameters.

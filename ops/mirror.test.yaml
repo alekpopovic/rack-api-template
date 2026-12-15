@@ -1,0 +1,26 @@
+http:
+  routers:
+    mirror:
+      rule: Path(`/health/live`) && Method(`GET`)
+      priority: 200
+      middlewares: [strip-credentials]
+      service: paired
+  middlewares:
+    strip-credentials:
+      headers:
+        customRequestHeaders:
+          Api-Key: ""
+          Authorization: ""
+          Cookie: ""
+  services:
+    paired:
+      mirroring:
+        service: rack
+        mirrorBody: false
+        mirrors:
+          - name: shadow
+            percent: 100
+    shadow:
+      loadBalancer:
+        servers:
+          - url: http://shadow:3000
