@@ -1,0 +1,50 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "net/http"
+require "json"
+require "fileutils"
+require "time"
+origin = URI(ENV.fetch("PROMETHEUS_URL", "http://127.0.0.1:9090"))
+goal = Float(ENV.fetch("SLO_TARGET", "0.999"))
+abort "Invalid SLO" unless goal.between?(0.5, 0.999999)
+root = "tmp/status"
+FileUtils.mkdir_p(root)
+query = lambda do |expr|
+  path = "/api/v1/query?" + URI.encode_www_form(query: expr)
+  response = Net::HTTP.start(origin.host, origin.port, use_ssl: origin.scheme=="https", open_timeout: 2, read_timeout: 5) { |http| http.get(path) }
+  raise "Metrics unavailable" unless response.code=="200"
+  value = JSON.parse(response.body).dig("data","result",0,"value",1)
+  Float(value) if value
+end
+total = query.call("sum(increase(rack_http_requests_total[30d]))")
+errors = query.call('sum(increase(rack_http_requests_total{status="5xx"}[30d]))')
+availability = 1 - errors/total if total&.positive? && errors
+budget = (availability-goal)/(1-goal) if availability
+healthy = query.call("min(up{job=~'.*api.*'})")
+state = if !healthy
+  "Unknown"
+elsif healthy.zero?
+  "Unavailable"
+elsif query.call("max(ALERTS{alertstate=\"firing\"})").to_f.positive? || budget&.negative?
+  "Degraded"
+else
+  "Operational"
+end
+file = "#{root}/history.json"
+history = File.exist?(file) ? JSON.parse(File.read(file)) : []
+now = Time.now.utc.iso8601
+history.unshift("time"=>now,"state"=>state) unless history.first&.fetch("state")==state
+history = history.take(100)
+File.write(file, JSON.generate(history))
+report = {as_of: now, state:state, target:goal, availability:availability, remaining_budget:budget}
+File.write("#{root}/report.json",JSON.pretty_generate(report))
+html = history.map { |event| "<li>#{event.fetch('time')} · #{event.fetch('state')}</li>" }.join
+File.write("#{root}/index.html.tmp", <<~HTML)
+  <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>API status</title><style>body{max-width:50rem;margin:5vh auto;padding:2rem;font:18px/1.7 system-ui;color:#183735}h1{border-bottom:3px solid #399883}</style>
+  <h1>API · #{state}</h1><p>Updated #{now}</p><p>30-day successful requests · #{availability ? (100*availability).round(4).to_s+"%" : "No data"}</p>
+  <h2>Incident history</h2><ol>#{html}</ol></html>
+HTML
+File.rename("#{root}/index.html.tmp","#{root}/index.html")
+puts JSON.generate(report)

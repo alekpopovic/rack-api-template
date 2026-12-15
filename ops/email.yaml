@@ -1,0 +1,11 @@
+services:
+  grafana:
+    environment:
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}:${SMTP_PORT:-587}
+      GF_SMTP_USER: ${SMTP_USERNAME:?set SMTP_USERNAME}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD}
+      GF_SMTP_FROM_ADDRESS: ${MAIL_FROM:?set MAIL_FROM}
+      ALERT_EMAIL: ${ALERT_EMAIL:?set ALERT_EMAIL}
+    volumes:
+      - ./ops/email-contacts.yaml:/etc/grafana/provisioning/alerting/email.yaml:ro

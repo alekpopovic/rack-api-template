@@ -1,0 +1,13 @@
+groups:
+  - name: service
+    rules:
+      - record: rack:error_ratio:5m
+        expr: sum(rate(rack_http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(rack_http_requests_total[5m])), 0.001)
+      - record: rack:error_budget_remaining:30d
+        expr: 1 - sum(increase(rack_http_requests_total{status="5xx"}[30d])) / clamp_min(sum(increase(rack_http_requests_total[30d])), 1) / 0.001
+      - alert: RackErrorAnomaly
+        expr: rack:error_ratio:5m > (avg_over_time(rack:error_ratio:5m[6h]) + 3 * stddev_over_time(rack:error_ratio:5m[6h])) and rack:error_ratio:5m > 0.001
+        for: 5m
+      - alert: RackBudgetExhausted
+        expr: rack:error_budget_remaining:30d < 0
+        for: 5m

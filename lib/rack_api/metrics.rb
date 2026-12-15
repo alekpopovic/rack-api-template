@@ -9,6 +9,7 @@ module RackApi
     def initialize(settings)
       @active = Concurrent::AtomicFixnum.new
       @database = settings.database_enabled?
+      @monitoring = settings.monitoring
       @token = settings.metrics_token
       @key = "#{settings.app_name}:http_metrics"
     end
@@ -109,6 +110,15 @@ module RackApi
           lines << "rack_replica_replay_bytes #{lag || -1}"
         rescue StandardError
           lines << "rack_replica_replay_bytes -1"
+        end
+      end
+      if @monitoring
+        lines << "rack_gc_seconds_total #{GC.stat(:time).fdiv(1000)}"
+        lines << "rack_yjit_enabled #{RubyVM::YJIT.enabled? ? 1 : 0}"
+        lines << "rack_yjit_code_bytes #{RubyVM::YJIT.runtime_stats&.fetch(:inline_code_size, 0).to_i}"
+        Sidekiq::ProcessSet.new(false).each do |worker|
+          identity = Digest::SHA256.hexdigest(worker["identity"].to_s)[0, 12]
+          lines << %(rack_worker_memory_bytes{worker="#{identity}"} #{worker["rss"].to_i * 1024})
         end
       end
       lines << "rack_gc_collections_total #{GC.stat(:count)}"

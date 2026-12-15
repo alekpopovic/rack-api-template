@@ -16,10 +16,11 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :billing, :customers, :prices, :stripe_secret, :storage, :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :monitoring, :billing, :customers, :prices, :stripe_secret, :storage, :realtime_key, :claim_rules, :priorities, :field_cipher, :admin_idle, :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @monitoring = boolean("MONITORING_ENABLED", false)
       @billing = boolean("BILLING_ENABLED", false)
       if @billing
         @customers = JSON.parse(required("STRIPE_CUSTOMERS"))
