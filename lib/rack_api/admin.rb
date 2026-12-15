@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview clients keys jobs webhooks audit flags database cache system].freeze
+    PAGES = %w[overview clients keys jobs webhooks audit flags database cache system builds].freeze
     FORMS = {
       "clients" => { "suspend" => ["tenant"] },
       "keys" => { "issue" => %w[tenant role], "rotate" => ["id"], "revoke" => ["id"] },
@@ -112,6 +112,9 @@ module RackApi
       case page
       when "overview"
         return [overview]
+      when "builds"
+        file = File.join(ROOT, "tmp/builds.json")
+        return File.file?(file) ? JSON.parse(File.read(file)) : [{ status: "Run bin/build-history to import recent builds" }]
       when "system"
         return [{ ruby: RUBY_VERSION, rack: Rack.release, sidekiq: Sidekiq::VERSION, heap_slots: GC.stat(:heap_live_slots) }]
       when "cache"

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p tmp
+file=$(mktemp tmp/builds.XXXXXX)
+trap 'rm -f "$file"' EXIT
+gh run list --limit 30 --json workflowName,status,conclusion,headSha,createdAt,url > "$file"
+mv "$file" tmp/builds.json

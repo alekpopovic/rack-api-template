@@ -18,3 +18,20 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+  publish:
+    if: vars.PUBLISH_GEM == 'true'
+    needs: release
+    environment: rubygems
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          bundler-cache: true
+      - run: make check package
+      - run: ruby -rrubygems/package -e 'abort unless "v#{Gem::Package.new("tmp/rack-api-template.gem").spec.version}" == ENV.fetch("GITHUB_REF_NAME")'
+      - uses: rubygems/configure-rubygems-credentials@44354d1a44d128dcb972f40e303d154df1d01577
+      - run: gem push tmp/rack-api-template.gem
