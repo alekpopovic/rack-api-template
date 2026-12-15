@@ -407,3 +407,7 @@ Run bin/billing checkout shop pro 14 COUPON_ID or bin/billing portal shop to cre
 
 ### Reliability reporting
 MONITORING_ENABLED adds worker RSS, YJIT and GC metrics. Grafana presents these with logs and the existing Tempo data source for traces. Prometheus evaluates error anomalies and a 99.9% request success objective. Schedule bin/slo every minute with PROMETHEUS_URL and SLO_TARGET to generate tmp/status/index.html, report.json and incident history. Serve only that directory from a static host. Adjust the Prometheus rule denominator with the objective. Treat availability as measured request success over retained data. Add ops/email.yaml after ops/notify.yaml for Grafana SMTP using ALERT_EMAIL. Prometheus rules feed the status report, Grafana handles notification routes.
+
+### Interactive project creation
+Run rack-api-template new for prompts or rack-api-template new shop-api --postgres --redis --sidekiq --auth --admin --storage --billing --monitoring --docker. Redis is already part of Compose. Run bin/module doctor before starting. The --all preset remains the local platform without paid services. The auth preset uses a disposable development issuer. Replace it for production.
+Use bin/generate module NAME to install a known module or scaffold a new manifest and boot file. Use bin/generate auth and bin/generate websocket notifications. Additional read-only integration generators support github, openai and sendgrid using GITHUB_API_KEY, OPENAI_API_KEY or SENDGRID_API_KEY. Twilio uses TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.

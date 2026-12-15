@@ -6,13 +6,24 @@ require "optparse"
 require "securerandom"
 require "openssl"
 options = {}
+features = %w[postgres redis sidekiq jwt auth monitoring docker admin storage billing realtime notifications webhooks all]
 parser = OptionParser.new do |opts|
-  opts.banner = "rack-api-template new NAME [--postgres --sidekiq --jwt --monitoring --docker --all]"
-  %w[postgres sidekiq jwt monitoring docker all].each { |flag| opts.on("--#{flag}") { options[flag] = true } }
+  opts.banner = "rack-api-template new [NAME] [OPTIONS]"
+  features.each { |flag| opts.on("--#{flag}") { options[flag] = true } }
 end
 parser.parse!
 command, name = ARGV
-abort parser.to_s unless command == "new" && ARGV.size == 2 && name.match?(/\A[a-z][a-z0-9-]{0,47}\z/)
+if command == "new" && !name && ARGV.size == 1
+  print "Application name > "
+  name = $stdin.gets.to_s.strip
+  puts "Available features #{features.join(' ')}"
+  print "Space-separated choices > "
+  $stdin.gets.to_s.split.each do |choice|
+    abort "Unknown feature" unless features.include?(choice)
+    options[choice] = true
+  end
+end
+abort parser.to_s unless command == "new" && ARGV.size <= 2 && name&.match?(/\A[a-z][a-z0-9-]{0,47}\z/)
 abort "Destination exists" if File.exist?(name)
 root = File.expand_path("..", __dir__)
 spec = Gem.loaded_specs["rack-api-template"]
@@ -32,12 +43,16 @@ end
 Dir.chdir(name) do
   system(RbConfig.ruby, "bin/setup", "--env-only", exception: true)
   full = !!options["all"]
-  db = full || !!options["postgres"]
+  modules = options.keys & %w[auth monitoring admin storage billing realtime notifications webhooks]
+  modules << "database" if options["postgres"]
+  db = full || !!options["postgres"] || !!options["billing"] || !!options["webhooks"] || !!options["sidekiq"]
   jobs = full || !!options["sidekiq"]
-  jwt = full || !!options["jwt"]
+  jwt = full || !!options["jwt"] || !!options["auth"]
+  modules << "jobs" if options["sidekiq"]
+  modules.each { |id| system(RbConfig.ruby, "bin/module", "install", id, exception: true) }
   overrides = { APP_NAME: name, COMPOSE_PROJECT_NAME: name, LOCAL_MODE: full ? "platform" : db ? "up-db" : "up",
     LOCAL_WORKER: jobs, JOBS_ENABLED: db && jobs, RECORDS_ENABLED: db, JWT_ENABLED: jwt,
-    ENABLE_EXAMPLE_JOBS: jobs, SIDEKIQ_WEB_ENABLED: jobs, BUNDLE_WITH: db || jwt ? "integrations" : "" }
+    ENABLE_EXAMPLE_JOBS: jobs, SIDEKIQ_WEB_ENABLED: jobs, BUNDLE_WITH: db || jwt || !modules.empty? ? "integrations" : "" }
   if db
     password = File.read(".env")[/^LOCAL_DB_PASSWORD=(.+)$/, 1]
     overrides[:DATABASE_URL] = "postgres://rack:#{password}@127.0.0.1:5432/rack"
@@ -51,13 +66,20 @@ Dir.chdir(name) do
     overrides.merge!(OIDC_PUBLIC_KEY_FILE: "tmp/platform/issuer.pem", OIDC_ISSUER: "https://local.example.test", OIDC_AUDIENCE: "rack-api")
   end
   overrides[:METRICS_TOKEN] = SecureRandom.hex(32) if full || options["monitoring"]
+  if options["admin"]
+    overrides.merge!(ADMIN_USERNAME: "operator", ADMIN_PASSWORD: SecureRandom.hex(32), ADMIN_SESSION_SECRET: SecureRandom.hex(64))
+  end
+  if options["realtime"]
+    overrides.merge!(CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: SecureRandom.hex(32),
+      CENTRIFUGO_HTTP_API_KEY: SecureRandom.hex(32), REALTIME_URL: "http://realtime:8000")
+  end
   contents = File.read(".env")
   overrides.each do |key, value|
     line = "#{key}=#{value}"
     contents << "\n#{line}\n" unless contents.sub!(/^#{key}=.*$/, line)
   end
   File.write(".env", contents)
-  start = full ? "make platform" : options["docker"] ? "make up" : "make setup && make dev"
-  File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `#{start}`.\n")
+  start = full ? "make platform" : options["docker"] ? (db ? "make up-db" : "make up") : "make setup && docker compose up -d redis && make dev"
+  File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `bin/module doctor`, configure missing private settings, then run `#{start}`.\n")
   puts "Created #{name}. Run cd #{name} && #{start}"
 end

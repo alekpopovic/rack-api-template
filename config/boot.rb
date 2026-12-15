@@ -35,13 +35,18 @@ module RackApi
   end
   @loader.setup
 
-  @settings = Settings.new(Modules.new.environment(ENV))
+  @modules = Modules.new
+  @settings = Settings.new(@modules.environment(ENV))
   @logger = Logging.build(@settings)
   ActionController::Base.logger = @logger
   ActionController::API.logger = @logger
   # RequestContext emits one correlated event with the final HTTP status.
   ActionController::LogSubscriber.detach_from(:action_controller)
 
+  @modules.enabled.each do |name|
+    path = File.join(ROOT, "modules", name, "boot.rb")
+    require path if File.file?(path)
+  end
   Telemetry.setup
   Sidekiq.configure_client do |config|
     config.redis = @settings.redis_options.merge(size: @settings.max_threads + 2)
