@@ -2,6 +2,7 @@
 
 module RackApi
   class Cache
+    BREAKER = CircuitBreaker.new
     LOCAL = Concurrent::Hash.new
     LOCK = Mutex.new
     COUNTS = %w[hit miss stale].to_h { |key| [key, Concurrent::AtomicFixnum.new] }.freeze
@@ -17,18 +18,29 @@ module RackApi
 
     class << self
       def redis(*args)
+        BREAKER.call { command(*args) }
+      rescue RedisClient::Error, ConnectionPool::TimeoutError, CircuitBreaker::Open
+        nil
+      end
+
+      def command(*args)
+        nodes = RackApi.settings.cache_nodes
+        unless nodes.empty?
+          require "redis-cluster-client"
+          @cluster ||= RedisClient.cluster(nodes: nodes, timeout: 1).new_pool(size: RackApi.settings.max_threads)
+          return @cluster.call(*args)
+        end
+
         url = RackApi.settings.cache_url
         return Sidekiq.redis { |client| client.call(*args) } unless url
 
         @pool ||= RedisClient.config(url: url, timeout: 1).new_pool(size: RackApi.settings.max_threads)
         @pool.call(*args)
-      rescue RedisClient::Error, ConnectionPool::TimeoutError
-        nil
       end
     end
 
     def initialize(tenant, key, version: 1)
-      @name = "#{RackApi.settings.app_name}:cache:v2:#{tenant}:#{Digest::SHA256.hexdigest(JSON.generate([key, version]))}"
+      @name = "#{RackApi.settings.app_name}:cache:v3:{#{Digest::SHA256.hexdigest(JSON.generate([tenant, key, version]))}}"
       # Only immutable record versions can be reused without contacting Redis.
       @capacity = version.is_a?(Array) ? RackApi.settings.local_cache : 0
       @lock = "#{@name}:loading"

@@ -270,6 +270,8 @@ GEM
       psych (>= 4.0.0)
     redis-client (0.30.1)
       connection_pool
+    redis-cluster-client (0.18.1)
+      redis-client (~> 0.28)
     regexp_parser (2.10.0)
     reline (0.6.1)
       io-console (~> 0.5)
@@ -398,6 +400,7 @@ DEPENDENCIES
   rackup
   rake
   rb-fsevent
+  redis-cluster-client
   rerun
   rspec
   rubocop-shopify

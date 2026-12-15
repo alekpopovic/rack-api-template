@@ -48,6 +48,7 @@ group :integrations, optional: true do
   gem "pundit"
   gem "aws-sdk-s3"
   gem "csv"
+  gem "redis-cluster-client", require: false
   gem "mail"
   gem "faraday"
   gem "flipper"

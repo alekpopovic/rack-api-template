@@ -16,10 +16,14 @@ module RackApi
       :managed_keys, :oauth, :key_days, :audit_days, :durable, :replica, :rls, :batch_limit,
       :dispatch_threads, :local_cache, :slow_ms, :query_budget, :allowlists, :compression
 
-    attr_reader :plans, :dedicated_tenant, :standbys, :archive_months
+    attr_reader :cache_nodes, :maintenance, :max_inflight, :operation_timeouts, :plans, :dedicated_tenant, :standbys, :archive_months
 
     def platform
       @dedicated_tenant = @env["DEDICATED_TENANT"].presence
+      @cache_nodes = @env.fetch("CACHE_CLUSTER_NODES", "").split(",")
+      @maintenance = boolean("MAINTENANCE_MODE", false)
+      @max_inflight = integer("MAX_INFLIGHT", 0, 0..100_000)
+      @operation_timeouts = limits("OPERATION_TIMEOUTS")
       @plans = JSON.parse(@env.fetch("CLIENT_PLANS", "{}")).to_h { |id, options| [id, Plan.new(id, options)] }
       @standbys = @env.fetch("WRITER_CANDIDATES", "").split(",")
       @archive_months = integer("ARCHIVE_MONTHS", 0, 0..120)

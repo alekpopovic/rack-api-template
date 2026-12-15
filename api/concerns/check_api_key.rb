@@ -32,6 +32,12 @@ module CheckApiKey
       raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
     end
     operation = "#{controller_path}##{action_name}"
+    budget = settings.operation_timeouts[operation]
+    if budget
+      start = request.get_header("rack_api.deadline") - settings.timeout_ms.fdiv(1000)
+      request.set_header("rack_api.deadline", start + [budget, settings.timeout_ms].min.fdiv(1000))
+      RackApi::Deadline.remaining(request.env)
+    end
     scope = RackApi::Access.scope(controller_name, action_name)
     request.set_header("rack_api.client", client)
     request.set_header("rack_api.key", access)

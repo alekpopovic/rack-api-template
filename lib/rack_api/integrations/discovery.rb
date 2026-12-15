@@ -7,6 +7,7 @@ module RackApi
     class Discovery
       def initialize(issuer)
         @issuer = issuer
+        @breaker = CircuitBreaker.new
         @mutex = Mutex.new
         @keys = {}
         @refresh = 0
@@ -42,10 +43,26 @@ module RackApi
       private
 
       def read(address)
+        @breaker.call do
+          attempts = 0
+          begin
+            download(address)
+          rescue Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNRESET
+            raise if attempts.positive?
+
+            attempts += 1
+            sleep(rand * 0.1)
+            retry
+          end
+        end
+      end
+
+      def download(address)
         uri = URI.parse(address)
         raise JWT::DecodeError unless uri.is_a?(URI::HTTPS) && uri.host && !uri.userinfo
 
         Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 2, read_timeout: 3) do |http|
+          http.max_retries = 0
           result = http.get(uri.request_uri)
           raise JWT::DecodeError unless result.is_a?(Net::HTTPSuccess)
 

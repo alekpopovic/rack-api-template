@@ -28,14 +28,23 @@ module RackApi
 
       def initialize(app)
         @app = app
+        @busy = Concurrent::AtomicFixnum.new
       end
 
       def call(env)
         settings = env.fetch("rack_api.settings")
-        unless %w[/health /health/live /health/ready].include?(env["PATH_INFO"])
+        return @app.call(env) if %w[/health /health/live /health/ready].include?(env["PATH_INFO"])
+
+        active = @busy.increment
+        begin
+          if settings.maintenance || (settings.max_inflight.positive? && active > settings.max_inflight)
+            raise Errors::RequestError.new("Service temporarily unavailable", status: 503, code: "BUSY")
+          end
           Traffic.limit!(settings, "ip", env["REMOTE_ADDR"].to_s, settings.ip_limit)
+          @app.call(env)
+        ensure
+          @busy.decrement
         end
-        @app.call(env)
       end
     end
   end

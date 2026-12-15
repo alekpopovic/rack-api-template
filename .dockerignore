@@ -61,3 +61,4 @@ bin/check-clients
 bin/memory-check
 bin/site
 examples
+tenant-*.jsonl

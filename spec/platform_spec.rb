@@ -5,6 +5,18 @@ RSpec.describe("Platform profile", :http) do
     settings_for("CLIENT_NETWORKS" => '{"default":["192.0.2.0/24"]}', "HTTP_COMPRESSION" => "true")
   end
 
+  it "keeps health live during maintenance and limits concurrent requests" do
+    allow(settings).to(receive(:maintenance).and_return(true))
+    get "/health/live"
+    expect(last_response.status).to(eq(200))
+    get "/api/v1/examples"
+    expect(last_response.status).to(eq(503))
+    allow(settings).to(receive(:maintenance).and_return(false))
+    allow(settings).to(receive(:max_inflight).and_return(1))
+    traffic = RackApi::Middleware::Traffic.new(->(env) { traffic.call(env) })
+    expect { traffic.call("rack_api.settings" => settings) }.to(raise_error(RackApi::Errors::RequestError, /temporarily/))
+  end
+
   it "denies other networks before accepting requests from the configured address range" do
     authorize_api
     header "Origin", "https://client.example"
