@@ -47,6 +47,7 @@ group :integrations, optional: true do
   gem "jwt"
   gem "pundit"
   gem "aws-sdk-s3"
+  gem "nats-pure", require: false
   gem "csv"
   gem "redis-cluster-client", require: false
   gem "mail"

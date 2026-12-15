@@ -54,6 +54,23 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "deduplicates transactional consumers and replays failed events" do
+      bus = RackApi::EventBus.new(db, group: "billing", schemas: { ["order", 1] => ->(data) { data.key?("sku") } })
+      event = { "tenant" => "shop", "type" => "order", "version" => 1, "data" => { "sku" => "x" }, "id" => "unique" }
+      expect { bus.deliver(event.merge("version" => 2)) }.to(raise_error(ArgumentError))
+      bus.deliver(event) { raise "rollback" }
+      expect(db[:event_inbox].count).to(eq(0))
+      expect(bus).to(receive(:redis).with("XADD", anything, "*", "event", anything))
+      expect(bus.replay("unique")).to(eq("unique"))
+      calls = 0
+      2.times { bus.deliver(event) { calls += 1 } }
+      expect(calls).to(eq(1))
+      expect(db[:event_failures].count).to(eq(0))
+      allow(bus).to(receive(:redis).and_return("OK", ["0", []], { "#{RackApi.settings.app_name}.events" => [["1", ["event", JSON.generate(event)]]] }, 1))
+      bus.poll { raise "duplicate" }
+      expect(db[:event_inbox].count).to(eq(1))
+    end
+
     it "previews cron, adds edges and cancels selected jobs atomically" do
       allow(settings).to(receive(:admin_write).and_return(true))
       admin = Management::Execute.new(db, settings)

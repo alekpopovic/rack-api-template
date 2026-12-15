@@ -179,6 +179,12 @@ GEM
     mutant-rspec (0.17.1)
       mutant (= 0.17.1)
       rspec-core (>= 3.8.0, < 5.0.0)
+    nats-pure (2.8.0)
+      base64
+      concurrent-ruby (~> 1.0)
+      json
+      securerandom
+      uri
     net-http (0.11.0)
       net-protocol (>= 0.3.0)
       uri (>= 0.11.1)
@@ -389,6 +395,7 @@ DEPENDENCIES
   jwt
   mail
   mutant-rspec (~> 0.17.1)
+  nats-pure
   opentelemetry-exporter-otlp
   opentelemetry-sdk
   pg
