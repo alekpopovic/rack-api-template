@@ -1,0 +1,42 @@
+{{- $roles := list "api" }}
+{{- if .Values.workerEnabled }}{{- $roles = append $roles "worker" }}{{- end }}
+{{- range $role := $roles }}
+{{- $app := printf "%s-%s" $.Release.Name $role }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $app }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: {{ $app }}
+{{- if $.Values.isolate }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $app }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ $app }}
+  policyTypes: [Ingress]
+  ingress:
+  {{- if eq $role "api" }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 3000
+          protocol: TCP
+  {{- else }}
+    []
+  {{- end }}
+{{- end }}
+{{- end }}

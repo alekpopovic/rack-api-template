@@ -1,0 +1,5 @@
+replicas: 2
+isolate: true
+ingress:
+  enabled: true
+  host: staging.example.com

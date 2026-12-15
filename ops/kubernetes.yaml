@@ -1,4 +1,26 @@
 ---
+# Source: rack-api/templates/policy.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rack-api-api
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: rack-api-api
+---
+# Source: rack-api/templates/policy.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rack-api-worker
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: rack-api-worker
+---
 # Source: rack-api/templates/workloads.yaml
 apiVersion: v1
 kind: Service

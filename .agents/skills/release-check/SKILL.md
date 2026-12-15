@@ -15,3 +15,5 @@ For Ruby upgrades compare the pinned ruby/setup-ruby version manifest with
 .ruby-version in all workflows. Confirm the lockfile and Docker build use that
 version. Inspect the individual failed step on GitHub if local CI passes.
 Verify a generated project by installing the built gem into a temporary GEM_HOME.
+
+Run make deploy-check before a rollout. Verify each environment overlay and inspect the target Service, ingress controller, TLS issuer and worker queue isolation. Run bin/test-failover on an isolated Docker host. Keep both application versions compatible with the migrated schema. Helm rollback flags are tested offline and still require a staging rehearsal.

@@ -5,4 +5,8 @@ set -euo pipefail
 args=(--kube-context "$KUBE_CONTEXT" --namespace "$NAMESPACE")
 rollback=--atomic
 if [[ "$(helm upgrade --help)" == *--rollback-on-failure* ]]; then rollback=--rollback-on-failure; fi
+if [[ -n "${DEPLOY_PROFILE:-}" ]]; then
+  [[ $DEPLOY_PROFILE =~ ^(development|staging|production)$ ]] || exit 2
+  set -- -f "ops/environments/$DEPLOY_PROFILE.yaml" "$@"
+fi
 helm upgrade --install rack-api ops/chart "${args[@]}" "$rollback" --wait --timeout 5m --set-string image="$IMAGE" --set migrate=true --set keda.enabled="${KEDA_ENABLED:-true}" "$@"

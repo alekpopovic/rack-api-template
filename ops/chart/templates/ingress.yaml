@@ -1,0 +1,30 @@
+{{- if .Values.ingress.enabled }}
+{{- $route := .Values.ingress }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  annotations:
+    {{- if gt (int $route.canaryWeight) 0 }}
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: {{ $route.canaryWeight | quote }}
+    {{- else }}
+    cert-manager.io/cluster-issuer: {{ $route.issuer | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $route.class }}
+  tls:
+    - hosts: [{{ $route.host | quote }}]
+      secretName: {{ $route.host }}-tls
+  rules:
+    - host: {{ $route.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ default .Release.Name $route.activeService }}
+                port:
+                  number: 80
+{{- end }}

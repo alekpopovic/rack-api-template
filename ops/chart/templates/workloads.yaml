@@ -1,4 +1,6 @@
-{{- range $role := list "api" "worker" }}
+{{- $roles := list "api" }}
+{{- if .Values.workerEnabled }}{{- $roles = append $roles "worker" }}{{- end }}
+{{- range $role := $roles }}
 {{- $name := printf "%s-%s" $.Release.Name $role }}
 ---
 apiVersion: apps/v1

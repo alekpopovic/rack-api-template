@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rack-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/alekpopovic/rack-api-template.git
+    targetRevision: main
+    path: ops/chart
+    helm:
+      valueFiles: [../environments/staging.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rack-staging

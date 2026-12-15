@@ -1,3 +1,4 @@
+workerEnabled: true
 image: popac/rack-api:v2.0.0
 secretName: rack-api-env
 migrate: false
@@ -9,3 +10,11 @@ keda:
   prometheus: http://prometheus:9090
   threshold: "25"
   query: '(sum(max by (queue) (rack_queue_depth)) or vector(0)) + (max(rack_batches_active) or vector(0)) + (max(rack_outbox_pending) or vector(0))'
+isolate: false
+ingress:
+  enabled: false
+  class: nginx
+  issuer: letsencrypt
+  host: api.example.com
+  activeService: ""
+  canaryWeight: 0

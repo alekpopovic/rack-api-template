@@ -142,6 +142,7 @@ sbom:
 	trivy image --format cyclonedx -o tmp/sbom.cdx.json "$(IMAGE)"
 
 deploy-check:
+	bin/check-deploy
 	@mkdir -p tmp
 	helm lint ops/chart
 	helm template rack-api ops/chart > tmp/rendered.yaml

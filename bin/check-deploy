@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dir=$(mktemp -d)
+trap 'rm -f "$dir/helm" "$dir/args"; rmdir "$dir"' EXIT
+cat >"$dir/helm" <<'SH'
+#!/usr/bin/env bash
+if [[ $2 == --help ]]; then echo "$OPTION"; exit 0; fi
+printf '%s\n' "$@" >"$TRACE"
+exit 27
+SH
+chmod +x "$dir/helm"
+export KUBE_CONTEXT=isolated NAMESPACE=verify IMAGE=rack-api:test TRACE="$dir/args"
+for option in --atomic --rollback-on-failure; do
+  status=0
+  OPTION=$option PATH="$dir:$PATH" bin/deploy || status=$?
+  [[ $status == 27 ]]
+  grep -Fxq -- "$option" "$TRACE"
+  grep -Fxq -- --wait "$TRACE"
+  grep -Fxq -- migrate=true "$TRACE"
+done
+for profile in ops/environments/*.yaml; do
+  helm lint ops/chart -f "$profile"
+  helm template rack-api ops/chart -f "$profile" --set ingress.canaryWeight=5 --set workerEnabled=false --set migrate=true >/dev/null
+done
