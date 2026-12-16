@@ -51,6 +51,17 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% rows=stats[:recent] %>
 <% end %>
 <% if page=="system" %>
+<% RackApi::ResourceTables::ALL.drop(1).each do |model| %>
+<details data-model="<%= model %>"><summary>Manage <%= model %></summary>
+<label>API key<input type="password" name="credential" autocomplete="off"></label>
+<label>External ID (empty for list)<input name="id"></label>
+<label>Version<input type="number" min="1" name="version"></label>
+<label>Payload JSON<textarea name="data">{}</textarea></label>
+<% %w[GET POST PUT DELETE].each do |method| %>
+<button type="button" data-method="<%= method %>"><%= method %></button>
+<% end %><pre aria-live="polite"></pre></details>
+<% end %>
+<script nonce="<%= nonce %>" type="module"><%= File.read(File.join(RackApi::ROOT,"views/models.js")) %></script>
 <section><h2>API Explorer</h2>
 <form id="explorer" autocomplete="off" method="dialog">
 <label>Request<select name="route">
