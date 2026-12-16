@@ -4,7 +4,7 @@ require "erb"
 
 module RackApi
   class Admin
-    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts billing files audit flags database tables locks queries indexes backups edges cache system builds].freeze
+    PAGES = %w[overview sessions search clients keys jobs failed history schedules webhooks attempts billing files audit flags database tables locks queries indexes backups edges cache system modules alerts builds].freeze
     FORMS = {
       "files" => { "restore_file" => %w[tenant id version] },
       "clients" => { "suspend" => ["tenant"] },
@@ -39,7 +39,14 @@ module RackApi
     def call(env)
       request = Rack::Request.new(env)
       page = request.path_info.delete_prefix("/").presence || "overview"
-      return reply(404, error: "Page not found") unless PAGES.include?(page)
+      if request.get? && page == "app.webmanifest"
+        return reply(200, name: "Rack Operations", start_url: "/admin/overview", display: "standalone")
+      end
+      if request.get? && %w[admin.css chart.js].include?(page)
+        path = File.join(ROOT, "tmp/console", page)
+        return [200, { "content-type" => page.end_with?("js") ? "text/javascript" : "text/css" }, [File.read(path)]] if File.file?(path)
+      end
+      return reply(404, error: "Page not found") unless PAGES.include?(page) || page == "preferences"
 
       actor = env.fetch("REMOTE_USER")
       unless request.session[:actor] == actor
@@ -56,6 +63,16 @@ module RackApi
         end
       end
       writable = @settings.admin_write && @settings.database_enabled? && env["operator.role"] == "admin"
+      if page == "preferences"
+        key = "#{@settings.app_name}:admin:#{Digest::SHA256.hexdigest(actor)}"
+        return reply(200, language: Cache.redis("GET", key)) if request.get?
+        return reply(403, error: "Forbidden") unless request.post? && Rack::Utils.secure_compare(request.get_header("HTTP_X_CSRF_TOKEN").to_s, csrf)
+
+        language = request.GET.fetch("language")
+        raise ArgumentError unless %w[sr en].include?(language)
+
+        return reply(200, saved: Cache.redis("SET", key, language, "EX", 2_592_000))
+      end
       if request.post?
         return reply(403, error: "Read only") unless writable
         return reply(413, error: "Too large") unless request.content_length.to_i.between?(1, 4096)
@@ -89,7 +106,7 @@ module RackApi
       html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
       [200, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",
-        "content-security-policy" => "default-src 'none'; style-src 'nonce-#{nonce}'; script-src 'nonce-#{nonce}'; form-action 'self'; connect-src 'self'; frame-ancestors 'none'" }, [html]]
+        "content-security-policy" => "default-src 'none'; manifest-src 'self'; style-src 'self' 'nonce-#{nonce}'; script-src 'nonce-#{nonce}'; form-action 'self'; connect-src 'self'; frame-ancestors 'none'" }, [html]]
     rescue JSON::ParserError, ArgumentError, KeyError
       reply(422, error: "Invalid parameters")
     end
@@ -159,6 +176,13 @@ module RackApi
         return [{ status: "Select a tenant with storage enabled" }] unless @settings.storage && filters["tenant"].present?
 
         return Files.new(filters.fetch("tenant")).versions
+      when "modules"
+        registry = Modules.new
+        return registry.catalog.map do |id, spec|
+          active = registry.enabled.include?(id)
+          { name: id, version: spec.fetch("version", "1.0.0"), active: active, requires: spec.fetch("requires"),
+            missing: spec.fetch("credentials").select { |key| ENV[key].blank? }, command: "bin/module #{active ? 'disable' : 'install'} #{id}" }
+        end
       when "builds"
         file = File.join(ROOT, "tmp/builds.json")
         return File.file?(file) ? JSON.parse(File.read(file)) : [{ status: "Run bin/build-history to import recent builds" }]
@@ -201,6 +225,8 @@ module RackApi
             { resource: table, tenant: row[:tenant_id], reference: row[key] }
           end
         end
+      when "alerts"
+        db[:audit_entries].where { status >= 400 }.reverse(:created_at).select(:created_at, :operation, :status, :request_id).limit(100).all
       when "billing"
         db[:billing_events].select_group(:tenant_id, :currency, :kind).select_append { [count(:id).as(:events), sum(:paid).as(:paid_minor_units)] }.limit(100).all
       when "history"

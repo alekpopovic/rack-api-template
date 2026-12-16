@@ -1,5 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/admin/app.webmanifest" crossorigin="use-credentials">
+<% if File.file?("tmp/console/chart.js") %><link rel="stylesheet" href="/admin/admin.css"><% if page=="overview" %><script nonce="<%= nonce %>" src="/admin/chart.js"></script><% end %><% end %>
 <title><%= page.capitalize %> · Rack API</title>
 <style nonce="<%= nonce %>">
 *{box-sizing:border-box} body{margin:0;color:#16302d;background:#f4f7f6;font:15px/1.55 system-ui}
@@ -27,7 +29,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% if group %><small><%= group %></small><% end %>
 <a href="/admin/<%= item %>" <%= 'aria-current="page"' if item==page %>><%= item.capitalize %></a>
 <% end %></nav></header>
-<main><div class="row"><h1><%= page.capitalize %></h1><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
+<main><div class="row"><h1><%= page.capitalize %></h1><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
 <form action="/admin/search"><input aria-label="Search" id="lookup" name="q" placeholder="Tenant or ID  /" maxlength="128"><button>Search</button></form>
 <% if page=="overview" && rows.first.key?(:recent) %>
 <% stats=rows.first %>
@@ -39,7 +41,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <section tabindex="0" draggable="true" id="tile-<%= key %>"><span><%= label %></span><strong data-stat="<%= key %>"><%= escape.call(stats[key].to_s) %></strong></section>
 <% end %>
 </div>
-<section>Requests · live rolling count<canvas width="900" height="95" aria-label="Rolling request count"></canvas></section>
+<section>Requests · live rolling count<div id="trend"></div><canvas width="900" height="95" aria-label="Rolling request count"></canvas></section>
 <div class="row"><h2>Recent activity</h2><a class="more" href="/admin/audit">View audit log →</a></div>
 <% rows=stats[:recent] %>
 <% end %>
@@ -70,6 +72,7 @@ for(const node of document.querySelectorAll('#graph button'))node.onclick=()=>{
 document.body.classList.toggle('dark',localStorage.theme==='dark')
 document.querySelector('#theme').onclick=()=>localStorage.theme=document.body.classList.toggle('dark')?'dark':'light'
 document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();document.querySelector('#lookup').focus()}
  if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();document.querySelector('#lookup').focus()}
  if(e.key==='Escape')document.activeElement.blur()
 })
@@ -92,12 +95,17 @@ if(tiles){
 const canvas=document.querySelector('canvas')
 if(canvas){
   const points=[],ctx=canvas.getContext('2d'),events=new EventSource('/admin/overview?minutes='+document.querySelector('#window').value)
+  const trend=document.querySelector('#trend')
+  const chart=window.echarts?.init(trend,null,{height:150})
+  if(chart)canvas.hidden=true
+  window.addEventListener('resize',()=>chart?.resize())
   events.onmessage=event=>{
     const data=JSON.parse(event.data)
     document.querySelectorAll('[data-stat]').forEach(el=>el.textContent=data[el.dataset.stat])
     document.querySelector('#notice').textContent=data.errors||data.failed ? data.errors+' server errors · '+data.failed+' failed deliveries' : ''
     points.push(data.requests)
     if(points.length>90)points.shift()
+    chart?.setOption({animation:false,xAxis:{type:'category',data:points.map((_,i)=>i)},yAxis:{type:'value'},series:[{type:'line',data:points}]})
     const max=Math.max(1,...points)
     ctx.clearRect(0,0,900,95)
     ctx.fillStyle='#36a58d'
@@ -120,4 +128,55 @@ for(const form of document.querySelectorAll('form[method=post]')) form.onsubmit=
   }catch{status.textContent='Request interrupted. Refresh to check the result.'}
   finally{button.disabled=false}
 }
+const links=[...document.querySelectorAll('nav a')]
+const english=links.map(link=>link.textContent)
+const serbian='Pregled Sesije Pretraga Klijenti Ključevi Poslovi Greške Istorija Rasporedi Webhook Pokušaji Naplata Datoteke Revizija Opcije Baza Tabele Zaključavanja Upiti Indeksi Kopije Veze Keš Sistem Moduli Upozorenja Verzije'.split(' ')
+function translate(lang){
+ document.documentElement.lang=lang
+ links.forEach((a,i)=>a.textContent=lang==='sr'?serbian[i]||english[i]:english[i])
+ document.querySelector('h1').textContent=document.querySelector('a[aria-current]').textContent
+ document.querySelector('#refresh').textContent=lang==='sr'?'Osveži':'Refresh'
+ document.querySelector('#theme').textContent=lang==='sr'?'Tema':'Theme'
+}
+fetch('/admin/preferences').then(r=>r.json()).then(p=>translate(p.language||'en')).catch(()=>{})
+document.querySelector('#lang').onclick=()=>{
+ const language=document.documentElement.lang==='sr'?'en':'sr'
+ translate(language)
+ fetch('/admin/preferences?language='+language,{method:'POST',headers:{'X-CSRF-Token':'<%= csrf %>'}})
+}
+const table=document.querySelector('table')
+if(table){
+ const rows=[...table.tBodies[0].rows]
+ const controls=document.createElement('div')
+ controls.className='row'
+ controls.innerHTML='<input type="search" aria-label="Filter rows" placeholder="Filter"><button>←</button><span></span><button>→</button>'
+ table.before(controls)
+ const [filter,prev,label,next]=controls.children
+ let offset=0
+ function display(){
+  const result=rows.filter(row=>row.textContent.toLowerCase().includes(filter.value.toLowerCase()))
+  rows.forEach(row=>row.hidden=true)
+  result.slice(offset,offset+15).forEach(row=>row.hidden=false)
+  label.textContent=Math.min(offset+15,result.length)+' / '+result.length
+  prev.disabled=!offset
+  next.disabled=offset+15>=result.length
+ }
+ filter.oninput=()=>{offset=0;display()}
+ prev.onclick=()=>{offset-=15;display()}
+ next.onclick=()=>{offset+=15;display()}
+ Array.from(table.tHead.rows[0].cells).forEach((cell,i)=>{
+  const button=document.createElement('button')
+  button.textContent=cell.textContent+' ↕'
+  cell.replaceChildren(button)
+  let order=1
+  button.onclick=()=>{
+   rows.sort((a,b)=>order*a.cells[i].textContent.localeCompare(b.cells[i].textContent,undefined,{numeric:true}))
+   order*=-1
+   table.tBodies[0].append(...rows)
+   display()
+  }
+ })
+ display()
+}
+if(location.pathname==='/admin/alerts')setTimeout(()=>{if(!document.hidden&&!document.querySelector('input:focus'))location.reload()},15000)
 </script></body></html>

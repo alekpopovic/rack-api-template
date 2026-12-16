@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -eu
+dir=tmp/console
+npm install --prefix "$dir" --ignore-scripts --no-audit --no-fund echarts@5.6.0 tailwindcss@3.4.17
+echo '@tailwind utilities;' > "$dir/input.css"
+"$dir/node_modules/.bin/tailwindcss" -i "$dir/input.css" --content views/admin.erb -o "$dir/admin.css" --minify
+cp "$dir/node_modules/echarts/dist/echarts.min.js" "$dir/chart.js"
