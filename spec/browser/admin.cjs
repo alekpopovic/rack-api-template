@@ -45,6 +45,12 @@ async function verify(){
       assert.equal((await page.goto(link)).status(),200)
       assert.ok(await page.locator('body.dark').count())
     }
+    await page.goto(origin+'/admin/alerts')
+    await page.selectOption('#inbox select','high')
+    await page.click('#inbox button')
+    assert.equal(await page.textContent('#inbox output'),'0')
+    await page.reload()
+    assert.equal(await page.inputValue('#inbox select'),'high')
     await page.goto(origin+'/admin/system')
     await page.click('#explorer button')
     await page.waitForSelector('#explorer-history li')

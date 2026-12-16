@@ -279,7 +279,7 @@ module RackApi
           end
         end
       when "alerts"
-        db[:audit_entries].where { status >= 400 }.reverse(:created_at).select(:created_at, :operation, :status, :request_id).limit(100).all
+        db[:audit_entries].where { status >= 400 }.reverse(:id).select(:id, :created_at, :operation, :status, :request_id).limit(100).all
       when "billing"
         snapshot = File.join(ROOT, "tmp/revenue.json")
         return JSON.parse(File.read(snapshot)) if filters["report"] == "recurring" && File.file?(snapshot)

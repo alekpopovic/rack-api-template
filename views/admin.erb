@@ -27,6 +27,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 @media(min-width:1050px){nav{position:sticky;top:0;max-height:100vh;overflow:auto;gap:4px}}
 @media print{header,button,form,input,pre[role=status]{display:none}section{overflow:visible}table{white-space:normal;font-size:9pt}body.dark{background:white;color:black}}
 @media(max-width:700px){nav{max-height:145px;overflow:auto}nav small{width:100%}}
+#inbox{padding:1rem}#inbox li{opacity:.7}#inbox .unread{font-weight:700;opacity:1}#inbox .unread::before{content:"● ";color:#00996e}
 </style></head><body>
 <header><nav><strong>RACK / OPS</strong><% pages.each do |item| %>
 <% group={"overview"=>"Workspace","clients"=>"Access","jobs"=>"Automation","webhooks"=>"Delivery","audit"=>"Operations","database"=>"Infrastructure"}[item] %>
@@ -65,6 +66,14 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <label>Request ID, method or status<input id="log-filter"></label>
 <button id="log-pause">Pause stream</button><div id="requests"></div></section>
 <section><h2>Live audit</h2><pre id="live"></pre></section><% end %>
+<% if page=="alerts" %>
+<section id="inbox"><h2>Notification center</h2><div class="row">
+<label>Priority<select><option value="all">All</option><option value="high">High</option><option value="normal">Normal</option></select></label>
+<span>Unread · <output></output></span><button>Mark all as read</button></div><ol>
+<% rows.select { |r| r[:id] }.each do |r| %>
+<li data-id="<%= r[:id] %>" data-priority="<%= r[:status]>=500 ? "high" : "normal" %>">
+<a class="more" href="/admin/audit?request_id=<%= URI.encode_www_form_component(r[:request_id]) %>"><%= escape.call([r[:status],r[:operation],r[:created_at]].join(" · ")) %></a></li>
+<% end %></ol></section><% end %>
 <% unless models.empty? %>
 <section><h2>Diagnostic assistant</h2>
 <p>Send only HTTP status counts from the last seven days to the selected model. No automatic changes.</p>
@@ -126,6 +135,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <script nonce="<%= nonce %>" type="module">
 <%= File.read(File.join(RackApi::ROOT,"views/workflow.js")) if page=="edges" %>
 <%= File.read(File.join(RackApi::ROOT,"views/explorer.js")) if page=="system" %>
+<%= File.read(File.join(RackApi::ROOT,"views/inbox.js")) if page=="alerts" %>
 const moduleForm=document.querySelector('#modules')
 if(moduleForm){
  function downloadFile(name,content){
