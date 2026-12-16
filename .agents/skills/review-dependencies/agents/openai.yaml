@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Dependencies"
+  short_description: "Audit Ruby locks and isolated optional tools"

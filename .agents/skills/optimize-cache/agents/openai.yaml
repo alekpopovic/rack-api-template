@@ -1,0 +1,3 @@
+interface:
+  display_name: "Optimize Cache"
+  short_description: "Measure and tune tenant cache behavior"

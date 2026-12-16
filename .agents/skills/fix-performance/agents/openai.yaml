@@ -1,0 +1,3 @@
+interface:
+  display_name: "Fix Performance"
+  short_description: "Investigate latency and allocation regressions"

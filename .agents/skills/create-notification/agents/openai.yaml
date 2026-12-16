@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Notification"
+  short_description: "Implement a notification delivery adapter"

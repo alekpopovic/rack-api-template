@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Platform"
+  short_description: "Verify local Rack services and recovery"
