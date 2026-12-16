@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Library from "./Library.vue"
 import Preview from "./Preview.vue"
 import Designer from "./Designer.vue"
 import Architecture from "./Architecture.vue"
@@ -76,5 +77,6 @@ async function save(){
     </section>
   </form>
   <Designer />
+  <Library />
 </main>
 </template>

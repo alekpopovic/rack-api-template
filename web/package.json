@@ -3,6 +3,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-vue": "^5.2.4",
     "@vue-flow/core": "^1.48.2",
+    "dexie": "^4.4.7",
     "jszip": "^3.10.2",
     "pinia": "^3.0.4",
     "tailwindcss": "^4.3.5",
