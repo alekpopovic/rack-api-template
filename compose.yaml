@@ -40,7 +40,7 @@ services:
     stop_grace_period: 35s
   api:
     <<: *app
-    command: ["bundle", "exec", "rerun", "--background", "--dir", ".", "--pattern", "**/*.{rb,ru,yml,yaml}", "--ignore", "{tmp,log,spec,clients,examples,cli,bin/templates}/*", "--", "./bin/puma", "-C", "config/puma.rb"]
+    command: ["bundle", "exec", "rerun", "--background", "--dir", ".", "--pattern", "**/*.{rb,ru,yml,yaml,erb}", "--ignore", "{tmp,log,spec,clients,examples,cli,bin/templates}/*", "--", "./bin/puma", "-C", "config/puma.rb"]
     ports:
       - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
     healthcheck:

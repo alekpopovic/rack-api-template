@@ -463,3 +463,5 @@ Run `rack-api-template new my-app --preset standard`. Add feature flags to exten
 | enterprise | Portal, auth, admin, storage, runtime settings, monitoring and workers |
 
 Run bin/check-presets in the source repository to verify all eight generated configurations. External services require their own provisioning.
+
+On the Modules page, select modules and download modules.json with resolved dependencies. Review the diff, place it under config/, run bin/module validate and bin/module doctor, then migrate and restart. The notification editor exports a local HTML template and shows the substituted source as plain text.

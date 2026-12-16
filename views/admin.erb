@@ -18,6 +18,7 @@ h1,h2{margin:16px 0}h2{font-size:19px}.sub{font-size:14px;color:#35675d;margin:0
 @media(max-width:650px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles section{padding:10px}nav strong{width:100%}nav{gap:5px}}
 body.dark{background:#102320;color:#d1ebe5}.dark section,.dark form{background:#192e2b}.dark th,.dark .sub,.dark section span,.dark .more{color:#aed3c9}
 @media(min-width:1050px){body{display:grid;grid-template-columns:185px minmax(0,1fr);min-height:100vh}nav{flex-direction:column;align-items:stretch;padding:24px}main{margin:0 auto;width:100%}}
+textarea{display:block;width:100%;padding:1rem}section:has(textarea),section:has(#modules){padding:1rem}
 canvas{width:100%;height:95px}form{margin-bottom:12px}
 nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.12em;margin-top:12px}
 .tiles section{cursor:grab}.tiles section:focus{outline:3px solid #36a58d}
@@ -45,6 +46,21 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <div class="row"><h2>Recent activity</h2><a class="more" href="/admin/audit">View audit log →</a></div>
 <% rows=stats[:recent] %>
 <% end %>
+<% if page=="modules" %>
+<section><h2>Prepare module configuration</h2>
+<p>Choose modules for the next restart. Dependencies are selected automatically. Review the downloaded file before replacing config/modules.json.</p>
+<form id="modules">
+<% rows.each do |row| %>
+<label><input type="checkbox" value="<%= escape.call(row[:name]) %>" data-requires="<%= escape.call(row[:requires].join(',')) %>" <%= 'checked' if row[:active] %>><%= escape.call(row[:name]) %></label>
+<% end %>
+<button type="submit">Download modules.json</button>
+</form></section>
+<section><h2>Notification template</h2>
+<p>Edit a local HTML file for Notifications.html. Put {{message}} inside a text node.</p>
+<label>Source<textarea rows="5" id="template">&lt;h1&gt;Account update&lt;/h1&gt;&lt;p&gt;{{message}}&lt;/p&gt;</textarea></label>
+<button id="download" type="button">Save HTML template</button>
+<pre id="example" aria-live="polite"></pre></section>
+<% end %>
 <% if page=="edges" %><p>Select parents for a new dependent job. Click a node to add its ID.</p>
 <section id="graph"><% rows.each do |edge| %><p><button type="button"><%= escape.call(edge[:parent]) %></button> → <%= escape.call(edge[:expected]) %> → <button type="button"><%= escape.call(edge[:child]) %></button></p><% end %></section><% end %>
 <% if page=="jobs" %><p>For group actions enter up to 20 comma-separated job IDs.</p><% end %>
@@ -65,6 +81,38 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <button><%= action.capitalize %></button></form></section><% end %>
 <p>New secrets appear once. Save them before refreshing.</p><pre role="status"></pre><% end %></main>
 <script nonce="<%= nonce %>" type="module">
+const moduleForm=document.querySelector('#modules')
+if(moduleForm){
+ function downloadFile(name,content){
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([content],{type:'application/octet-stream'}))
+  link.download=name
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+ }
+ const boxes=[...moduleForm.querySelectorAll('input')]
+ function dependencies(){
+  const names=new Set()
+  function add(box){
+   if(!box||names.has(box.value))return
+   names.add(box.value)
+   box.checked=true
+   for(const id of box.dataset.requires.split(',').filter(Boolean))add(boxes.find(b=>b.value===id))
+  }
+  boxes.filter(b=>b.checked).forEach(add)
+  return [...names]
+ }
+ moduleForm.onchange=dependencies
+ moduleForm.onsubmit=e=>{e.preventDefault();downloadFile('modules.json',JSON.stringify(dependencies(),null,2)+'\n')}
+ const source=document.querySelector('#template')
+ const save=document.querySelector('#download')
+ source.oninput=()=>{
+  save.disabled=!source.value.includes('{{message}}')
+  document.querySelector('#example').textContent=source.value.replaceAll('{{message}}','Example notification')
+ }
+ source.oninput()
+ save.onclick=()=>downloadFile('notification.html',source.value)
+}
 const target=document.querySelector("input[name=ids]")
 if(target){
  for(const node of document.querySelectorAll("#graph button")){
