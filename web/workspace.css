@@ -1,0 +1,10 @@
+@import "tailwindcss/utilities.css" source(none);
+@source "./Workspace.vue";
+#workspace{margin-bottom:1rem}
+#workspace aside{border:1px solid #498b7644;border-radius:14px;padding:14px;background:linear-gradient(120deg,#95f0bf20,#83c6e11a)}
+#workspace a{color:inherit;text-decoration:underline;text-underline-offset:4px}
+#workspace button{font-size:.85rem}
+main{width:100%;min-width:0}main section{box-shadow:0 4px 18px #12352809;border-radius:14px}
+main h1{letter-spacing:-.04em}main button:focus-visible{outline:3px solid #50bb90;outline-offset:3px}
+body.compact td,body.compact th{padding:6px 10px}
+@media print{#workspace{display:none}}

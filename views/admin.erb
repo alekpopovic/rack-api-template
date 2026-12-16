@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="/admin/app.webmanifest" crossorigin="use-credentials">
 <% if File.file?("tmp/console/chart.js") %><link rel="stylesheet" href="/admin/admin.css"><% if page=="overview" %><script nonce="<%= nonce %>" src="/admin/chart.js"></script><% end %><% end %>
+<% if File.file?("tmp/console/workspace.js") %><link rel="stylesheet" href="/admin/workspace.css"><script defer nonce="<%= nonce %>" src="/admin/workspace.js"></script><% end %>
 <title><%= page.capitalize %> · Rack API</title>
 <style nonce="<%= nonce %>">
 *{box-sizing:border-box} body{margin:0;color:#16302d;background:#f4f7f6;font:15px/1.55 system-ui}
@@ -32,7 +33,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% if group %><small><%= group %></small><% end %>
 <a href="/admin/<%= item %>" <%= 'aria-current="page"' if item==page %>><%= item.capitalize %></a>
 <% end %></nav></header>
-<main><div class="row"><h1><%= page.capitalize %></h1><button id="print">PDF</button><button id="sheet">Excel</button><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
+<main><div id="workspace" data-layout="<%= layout_key %>" data-page="<%= page %>"></div><div class="row"><h1><%= page.capitalize %></h1><button id="print">PDF</button><button id="sheet">Excel</button><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
 <form action="/admin/search"><input aria-label="Search" id="lookup" name="q" placeholder="Client, ID or setting · Ctrl+K" maxlength="128"><button>Search</button></form>
 <% if page=="overview" && rows.first.key?(:recent) %>
 <% stats=rows.first %>

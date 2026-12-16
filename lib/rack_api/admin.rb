@@ -48,7 +48,7 @@ module RackApi
         type = page.end_with?(".js") ? "text/javascript" : "image/svg+xml"
         return [200, { "content-type" => type }, [File.read(File.join(ROOT, "views", page))]]
       end
-      if request.get? && %w[admin.css chart.js].include?(page)
+      if request.get? && %w[admin.css chart.js workspace.css workspace.js].include?(page)
         path = File.join(ROOT, "tmp/console", page)
         return [200, { "content-type" => page.end_with?("js") ? "text/javascript" : "text/css" }, [File.read(path)]] if File.file?(path)
       end

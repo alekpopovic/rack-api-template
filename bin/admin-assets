@@ -5,3 +5,8 @@ npm install --prefix "$dir" --ignore-scripts --no-audit --no-fund echarts@5.6.0 
 echo '@tailwind utilities;' > "$dir/input.css"
 "$dir/node_modules/.bin/tailwindcss" -i "$dir/input.css" --content views/admin.erb -o "$dir/admin.css" --minify
 cp "$dir/node_modules/echarts/dist/echarts.min.js" "$dir/chart.js"
+
+if [[ -f web/admin.config.ts ]]; then
+  npm ci --prefix web --ignore-scripts --no-audit --no-fund
+  (cd web && node_modules/.bin/vite build --config admin.config.ts)
+fi

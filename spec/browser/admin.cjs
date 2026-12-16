@@ -19,6 +19,12 @@ async function verify(){
     await page.keyboard.press('/')
     assert.equal(await page.evaluate(()=>document.activeElement.id),'lookup')
     await page.keyboard.press('Escape')
+    if(await page.locator("#workspace button").count()){
+      await page.click("#workspace button:first-child")
+      await page.reload()
+      assert.equal(await page.textContent("#workspace button:first-child"),"Unpin")
+      await page.click("#workspace button:first-child")
+    }
     const resize=page.locator('#tile-requests button')
     await resize.click()
     await page.reload()
