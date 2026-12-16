@@ -49,3 +49,9 @@ pages.each do |path|
 end
 FileUtils.cp("#{root}/README.html","#{root}/index.html")
 FileUtils.cp_r("clients",root)
+if ENV["INCLUDE_GUIDE"] == "1"
+  require "erb"
+  page = ERB.new(File.read("docs/home.html.erb")).result_with_hash(
+    version: doc.fetch("info").fetch("version"), ruby: File.read(".ruby-version").strip, catalog: JSON.parse(File.read("docs/catalog.json")))
+  File.write("#{root}/index.html", page)
+end

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rack API · Ruby project builder</title>
+<meta name="description" content="Generate a modular Ruby API with Rack, Sidekiq and PostgreSQL. Explore the API, choose modules and download your project.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8faf6;color:#142f29;font:16px/1.55 system-ui,sans-serif}
+main,nav,footer{max-width:1160px;padding:24px clamp(18px,5vw,64px);margin:auto}
+nav,footer,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px}nav strong,footer strong{margin-right:auto}
+nav{border-bottom:1px solid #dbe5db}a{color:#146253;text-underline-offset:4px}nav a{text-decoration:none}a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:1.12fr 1fr;align-items:center;gap:44px;padding:60px 0 80px}
+h1{font:600 clamp(46px,6vw,79px)/1 system-ui;letter-spacing:-.065em;margin:.3em 0}
+h1 span{color:#087858}h2{font-size:32px;letter-spacing:-.04em;line-height:1.1}
+p{max-width:46ch;color:#46645a}small,code,.logo{font-family:ui-monospace,monospace}
+small{font-size:12px;letter-spacing:.12em;font-weight:bold;color:#056848}.actions{margin-top:32px}
+.button{background:#075b48;color:white;border-radius:9px;padding:14px 20px;font-weight:600}
+.panel{background:#102e28;color:#e5f2e9;border-radius:20px;padding:clamp(18px,3vw,32px);box-shadow:0 15px 38px #163e3018;min-width:0}
+.panel small,.panel span{color:#99efbc}.panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.85}
+.panel a{color:white}.panel hr{border:0;border-top:1px solid #33544d;margin:20px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.grid a{padding:20px;border:1px solid #d2e4da;border-radius:12px;background:white;text-decoration:none}
+.grid a:hover{border-color:#078358}.grid p{margin-bottom:0;font-size:.93rem}section{margin-bottom:45px}
+footer{border-top:1px solid #dbe5db}button{padding:7px 13px;background:none;color:#c2d8cf;border:1px solid #507769;border-radius:6px;cursor:pointer}button[aria-pressed=true]{background:#e0ffbd;color:#143d2b}
+@media(max-width:780px){.hero{grid-template-columns:1fr;padding:26px 0;gap:36px}nav{gap:12px}nav strong{width:100%}}
+</style></head>
+<body>
+<nav><strong class="logo">◆ RACK / API</strong><a href="README.html">Docs</a><a href="#modules">Modules</a><a href="guide/<%= version %>/sr/" lang="sr">Srpski</a><a href="https://github.com/alekpopovic/rack-api-template">GitHub ↗</a></nav>
+<main>
+<div class="hero">
+<div><small>RUBY <%= ruby %> · MIT LICENSE</small>
+<h1>Build a Ruby API<br><span>your way.</span></h1>
+<p>Pick a preset, explore its dependencies and download a working Rack project. Start with the core or add background jobs, storage and billing.</p>
+<div class="actions"><a class="button" href="builder/">Build a project →</a><a href="guide/<%= version %>/">Quick start</a></div>
+</div>
+<div class="panel"><small>01 / GENERATE</small>
+<p><% %w[standard saas ai].each do |name| %><button aria-pressed="<%= name=='standard' %>"><%= name %></button> <% end %></p>
+<pre><code><span>$</span> rack-api-template new demo --preset <b id="preset">standard</b></code></pre>
+<hr><small>02 / CHECK HEALTH</small>
+<pre><code><span>GET</span> /health/live
+<span>200 OK</span>
+{ "status": "ok", "app": "demo" }</code></pre>
+<a href="playground.html">Explore the OpenAPI reference ↗</a></div></div>
+<section id="modules"><small>MODULE CATALOG / <%= catalog.size %></small><h2>Choose what runs in your app.</h2>
+<div class="grid"><% catalog.sort.each do |id, text| %>
+<a href="guide/<%= version %>/modules.html#<%= id %>"><strong><%= ERB::Util.html_escape(id.capitalize) %> ↗</strong><p><%= ERB::Util.html_escape(text.first) %></p></a>
+<% end %></div></section>
+</main>
+<footer><strong>Rack API · <%= version %></strong><a href="upgrades.html">Upgrades</a><a href="operations.html">Operations</a><a href="CONTRIBUTING.html">Contribute</a></footer>
+<script>
+for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+ document.querySelector('#preset').textContent=button.textContent
+ for(const item of document.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button))
+}
+</script></body></html>
