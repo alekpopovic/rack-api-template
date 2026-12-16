@@ -65,6 +65,15 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <button><%= action.capitalize %></button></form></section><% end %>
 <p>New secrets appear once. Save them before refreshing.</p><pre role="status"></pre><% end %></main>
 <script nonce="<%= nonce %>" type="module">
+const target=document.querySelector("input[name=ids]")
+if(target){
+ for(const node of document.querySelectorAll("#graph button")){
+  node.draggable=true
+  node.ondragstart=e=>e.dataTransfer.setData("text/plain",node.textContent)
+ }
+ target.ondragover=e=>e.preventDefault()
+ target.ondrop=e=>{e.preventDefault();const id=e.dataTransfer.getData("text/plain");if(/^[a-f0-9-]{36}$/.test(id))target.value=[...new Set([...target.value.split(",").filter(Boolean),id])].join(",")}
+}
 for(const node of document.querySelectorAll('#graph button'))node.onclick=()=>{
  const field=document.querySelector('input[name=ids]')
  if(field)field.value=Array.from(new Set([...field.value.split(',').filter(Boolean),node.textContent])).join(',')

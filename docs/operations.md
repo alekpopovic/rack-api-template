@@ -365,3 +365,7 @@ REDIS_URL through your secret manager. Configure DNS, SSH and an external Redis
 instance. Review `kamal config` privately before running `kamal setup` on the
 intended server. The example deploys the core API and worker. Add integration
 build arguments, database variables and migration steps before enabling storage.
+
+## Workflow plans
+
+Drag parent IDs from Edges to the IDs field. For versioned definitions see spec/workflow_spec.rb. Quote the YAML key "on". Use RackApi::Workflow.new(yaml).ready(states: states, events: events, approvals: ids) for a dry run. Supply verified approvals and external events from the same tenant. Failure branches are explicit compensating batches. Within a locked transaction call dispatch with the tenant BatchRepository and persist returned node to job IDs alongside the workflow version. Include all submitted nodes in states before the next evaluation. Export with export.
