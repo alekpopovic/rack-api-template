@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 generator="$PWD/cli/rack-api-template"
+# Keep the runner's installed gems reachable when checking a project outside the checkout.
+bundle_path=$(ruby -rbundler -e 'path = Bundler.settings[:path]; puts File.expand_path(path) if path')
+if [[ -n $bundle_path ]]; then export BUNDLE_PATH="$bundle_path"; fi
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 cd "$work"
