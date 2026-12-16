@@ -25,6 +25,11 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
       - run: ruby bin/generate-client && INCLUDE_GUIDE=1 ruby bin/site
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - run: make builder
       - name: Check publication bundle
         run: |

@@ -5,6 +5,8 @@ if [[ ${GITHUB_EVENT_NAME:-} != pull_request || ! $base =~ ^[a-f0-9]{40}$ ]]; th
 paths=$(git diff --name-only "$base"...HEAD)
 if [[ -n $paths ]] && ! grep -Evq '^(docs/[^/]+\.md|[^/]+\.md|\.agents/skills/[^/]+/(SKILL\.md|agents/openai\.yaml))$' <<<"$paths"; then
   echo docs
+elif [[ -n $paths ]] && ! grep -Evq '^(web/(Designer.vue|App.vue|profile.ts|main.ts|style.css)|spec/browser/builder.cjs)$' <<<"$paths"; then
+  echo frontend
 else
   echo full
 fi

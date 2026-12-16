@@ -45,7 +45,7 @@ jobs:
       - run: bin/test-cluster rack-api:test-extended
   summary:
     if: always() && !cancelled()
-    needs: [scope, compatibility, test, extended, release-plan]
+    needs: [scope, builder, compatibility, test, extended, release-plan]
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -77,9 +77,20 @@ jobs:
         env:
           POSTGRES_TEST_IMAGE: ${{ matrix.pg }}
           REDIS_TEST_IMAGE: ${{ matrix.redis }}
-      - name: Boot a browser-generated project
-        if: matrix.modules == 'runtime jobs search'
-        run: make check-builder
+  builder:
+    needs: scope
+    if: needs.scope.outputs.mode == 'full' || needs.scope.outputs.mode == 'frontend'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - run: bundle install
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make check-builder
   release-plan:
     runs-on: ubuntu-latest
     steps:
@@ -160,7 +171,7 @@ jobs:
       - name: Build the template gem and clients
         run: make package generate-client && bin/check-package && bin/check-presets && bin/test-upgrade
       - name: Verify signed plugin lifecycle and web generator
-        run: bash spec/plugin.sh && bash spec/builder.sh
+        run: bash spec/plugin.sh && bash spec/builder.sh && bash spec/create-repository.sh && bash spec/design.sh
       - name: Test optional services
         run: bin/test-extensions
       - name: Check Compose configuration
