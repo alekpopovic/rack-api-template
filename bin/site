@@ -23,6 +23,10 @@ index = pages.to_h { |path| [slug.call(path), File.read(path).gsub(/\s+/, " ")] 
 File.write("#{root}/search.js", "window.guideIndex = #{JSON.generate(index)};")
 FileUtils.cp("docs/guide.js", root)
 links = (pages - modules).map { |path| %(<a href="#{File.basename(path,".md")}.html">#{File.basename(path,".md")}</a>) }.join(" · ")
+if ENV["INCLUDE_GUIDE"] == "1"
+  version = doc.fetch("info").fetch("version")
+  links << %( · <a href="guide/#{version}/">English</a> · <a href="guide/#{version}/sr/">Srpski</a>)
+end
 pages.each do |path|
   filename = slug.call(path)
   content = RDoc::Markdown.parse(File.read(path)).accept(html)

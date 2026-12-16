@@ -1,0 +1,17 @@
+{
+  "admin": ["Operator dashboard with role checks and CSRF protection.", "Administratorski panel sa proverom uloga i CSRF zaštitom."],
+  "ai": ["Explain status codes with a daily tenant budget.", "Objašnjenje HTTP grešaka uz dnevni limit po klijentu."],
+  "auth": ["Bind OIDC identities to tenants and access scopes.", "Povezivanje OIDC identiteta sa klijentima i dozvolama."],
+  "billing": ["Map verified Stripe subscriptions to service plans.", "Povezivanje proverenih Stripe pretplata sa paketima usluga."],
+  "database": ["Store tenant records and versions in PostgreSQL.", "Čuvanje zapisa i njihovih verzija u PostgreSQL bazi."],
+  "jobs": ["Run persistent batch workflows with Sidekiq.", "Obrada trajnih tokova poslova preko Sidekiq radnika."],
+  "monitoring": ["Collect protected metrics for Prometheus.", "Prikupljanje zaštićenih metrika za Prometheus."],
+  "notifications": ["Route opted-in deliveries to configured channels.", "Isporuka obaveštenja putem odabranih kanala."],
+  "portal": ["Manage read keys for verified developer accounts.", "Upravljanje ključevima za čitanje preko verifikovanog naloga."],
+  "protocols": ["Use the optional GraphQL schema and loopback gRPC bridge.", "Opciona GraphQL šema i lokalni gRPC servis."],
+  "realtime": ["Issue short-lived Centrifugo connection tokens.", "Izdavanje kratkotrajnih tokena za Centrifugo."],
+  "runtime": ["Version live flags and cache settings per tenant.", "Verzionisanje opcija i keša po klijentu tokom rada."],
+  "search": ["Index approved record identifiers in Meilisearch.", "Indeksiranje dozvoljenih identifikatora u Meilisearch servisu."],
+  "storage": ["Manage versioned files on S3-compatible storage.", "Upravljanje verzijama fajlova u S3 skladištu."],
+  "webhooks": ["Deliver signed events with retries from the outbox.", "Slanje potpisanih događaja sa ponavljanjem iz reda za isporuku."]
+}

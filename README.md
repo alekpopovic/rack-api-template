@@ -3,7 +3,7 @@
 [![CI](https://github.com/alekpopovic/rack-api-template/actions/workflows/test.yml/badge.svg)](https://github.com/alekpopovic/rack-api-template/actions/workflows/test.yml)
 ![Ruby](https://img.shields.io/badge/Ruby-4.0.10-red)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Coverage floor](https://img.shields.io/badge/coverage%20minimum-90%25-brightgreen)](spec/spec_helper.rb)
+[![Coverage floor](https://img.shields.io/badge/coverage%20minimum-95%25-brightgreen)](spec/spec_helper.rb)
 
 [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
@@ -501,3 +501,7 @@ Schedule bin/slo to track incidents, supply DEPLOY_REVISION as a Git SHA and opt
 ### Dedicated tenants
 
 Run bin/onboard shop schema shop.example.org 200 or select database. Review the private SQL, env and Helm override in tmp/tenants/shop. Provide a separate login secret, matching DATABASE_URL, Redis instance and per-client credentials for every deployment. Use the configured DEDICATED_SCHEMA on all API and worker connections. Grant access only to that schema. Search paths alone do not enforce access control. Run migrations with its owner. For migration stop writes, use pg_dump -Fc -n tenant_shop with private libpq settings, restore to a fresh target with pg_restore --exit-on-error --no-owner and verify counts before switching the domain. For separate databases omit -n.
+
+### Bilingual guide
+
+Run `GUIDE_BASE=/guide/2.0.0/ INCLUDE_GUIDE=1 make site guide` with Ruby and Node to generate English and Serbian guides, a searchable module catalog and versioned route reference. Serve `tmp/site` at the origin root or set GUIDE_BASE to the deployment subpath with a trailing slash before building. Preserve prior release directories when publishing. SimpleCov covers the application directories listed in spec/spec_helper.rb. Optional integrations also have isolated checks.

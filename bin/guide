@@ -1,0 +1,43 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "yaml"
+
+root = "tmp/press/guide"
+doc = YAML.safe_load_file("docs/openapi.yaml")
+version = doc.fetch("info").fetch("version")
+abort "Invalid document version" unless version.match?(/\A\d+\.\d+\.\d+\z/)
+FileUtils.mkdir_p("#{root}/.vitepress")
+FileUtils.mkdir_p("#{root}/sr")
+FileUtils.mkdir_p("#{root}/public")
+FileUtils.cp("docs/openapi.yaml", "#{root}/public/openapi.yaml")
+FileUtils.cp_r("clients", "#{root}/public")
+modules = Dir["modules/*/module.json"].sort.to_h do |path|
+  [File.basename(File.dirname(path)), JSON.parse(File.read(path))]
+end
+names = JSON.parse(File.read("docs/catalog.json"))
+abort "Missing translations" unless modules.keys.sort == names.keys.sort
+%w[en sr].each do |lang|
+  sr = lang == "sr"
+  folder = sr ? "#{root}/sr" : root
+  FileUtils.cp("docs/guide/#{lang}.md", "#{folder}/index.md")
+  lines = ["# #{sr ? 'Moduli' : 'Modules'}", ""]
+  modules.each do |id, spec|
+    lines << "## #{id}" << "" << names.fetch(id).fetch(sr ? 1 : 0) << ""
+    lines << "`bin/module install #{id}`" << ""
+    lines << "**#{sr ? 'Zavisnosti' : 'Dependencies'}** · #{spec.fetch("requires").join(", ").then { |s| s.empty? ? "—" : s }}" << ""
+    lines << "**#{sr ? 'Promenljive' : 'Settings'}** · #{(spec.fetch("credentials") + spec.fetch("settings").keys).map { |k| "`#{k}`" }.join(", ")}" << ""
+  end
+  File.write("#{folder}/modules.md", lines.join("\n"))
+  routes = ["# API #{version}", "", "| HTTP | #{sr ? 'Putanja' : 'Path'} |", "| --- | --- |"]
+  doc.fetch("paths").each do |path, operations|
+    (operations.keys & %w[get post patch put delete]).each { |method| routes << "| #{method.upcase} | `#{path}` |" }
+  end
+  File.write("#{folder}/api.md", routes.join("\n"))
+end
+config = { title: "Rack API #{version}", base: ENV.fetch("GUIDE_BASE", "/"), locales: {
+  root: { label: "English", lang: "en" }, sr: { label: "Srpski", lang: "sr-Latn", link: "/sr/", themeConfig: { nav: [{ text: "API", link: "/sr/api" }, { text: "Moduli", link: "/sr/modules" }] } } },
+  themeConfig: { search: { provider: "local" }, nav: [{ text: "API", link: "/api" }, { text: "Modules", link: "/modules" }] } }
+File.write("#{root}/.vitepress/config.mjs", "export default #{JSON.generate(config)}")

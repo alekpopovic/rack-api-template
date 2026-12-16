@@ -278,3 +278,11 @@ flamegraph:
 .PHONY: housekeeping
 housekeeping:
 	bin/housekeeping --apply
+
+.PHONY: guide
+guide:
+	ruby bin/generate-client
+	@mkdir -p tmp/press
+	npm install --prefix tmp/press --no-fund --no-audit --ignore-scripts vitepress@1.6.4
+	ruby bin/guide
+	tmp/press/node_modules/.bin/vitepress build tmp/press/guide --outDir "$$PWD/tmp/site/guide/$$(ruby -ryaml -e 'puts YAML.safe_load_file("docs/openapi.yaml").dig("info","version")')"
