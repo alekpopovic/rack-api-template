@@ -1,0 +1,38 @@
+name: Propose a release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 8 * * 1'
+permissions:
+  contents: read
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_PR == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - name: Prepare a version and release notes for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(bin/release-info --tag)
+          git rev-parse -q --verify "refs/tags/$tag" && exit 0
+          branch="release/$tag"
+          if git ls-remote --exit-code --heads origin "$branch"; then exit 0; fi
+          git switch -c "$branch"
+          bin/release-info > notes.md
+          if grep -Fxq "## $tag" CHANGELOG.md; then exit 0; fi
+          sed -i "s/^  spec.version = .*/  spec.version = \"${tag#v}\"/" cli/rack-api-template.gemspec
+          sed -i "0,/^  version: /s/^  version: .*/  version: ${tag#v}/" docs/openapi.yaml
+          cat notes.md CHANGELOG.md > combined.md
+          mv combined.md CHANGELOG.md
+          git add CHANGELOG.md docs/openapi.yaml cli/rack-api-template.gemspec
+          git -c user.name=github-actions -c user.email=github-actions[bot]@users.noreply.github.com commit -m "chore: prepare $tag"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Release $tag" --body-file notes.md

@@ -35,3 +35,16 @@ jobs:
       - run: ruby -rrubygems/package -e 'abort unless "v#{Gem::Package.new("tmp/rack-api-template.gem").spec.version}" == ENV.fetch("GITHUB_REF_NAME")'
       - uses: rubygems/configure-rubygems-credentials@44354d1a44d128dcb972f40e303d154df1d01577
       - run: gem push tmp/rack-api-template.gem
+  verify-published:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - run: |
+          for attempt in 1 2 3 4 5; do
+            if bin/check-package "$GITHUB_REF_NAME"; then exit 0; fi
+            sleep 30
+          done
+          exit 1

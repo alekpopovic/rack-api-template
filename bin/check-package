@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+if [[ $# == 1 ]]; then
+  [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+  gem install rack-api-template -v "${1#v}" --install-dir "$work/gems" --no-document
+else
+  gem install --local tmp/rack-api-template.gem --install-dir "$work/gems" --no-document
+fi
+export GEM_PATH="$work/gems:$(gem env gempath)"
+cd "$work"
+for profile in minimal database services; do
+  options=()
+  case "$profile" in
+    database) options=(--postgres --admin);;
+    services) options=(--sidekiq --auth --monitoring);;
+  esac
+  "$work/gems/bin/rack-api-template" new "$profile" "${options[@]}"
+  (cd "$profile" && ruby bin/module validate && ruby bin/module export >/dev/null && test -s .env)
+done

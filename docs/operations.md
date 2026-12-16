@@ -377,3 +377,9 @@ Use Python 3.11+ with uv. Run `bin/convert-records input.xlsx tmp/import --gui` 
 ## Incident review
 
 Run make flamegraph for the local example endpoint. Pipe JSON log lines to `bin/incident 0.25 >tmp/incident.md` for an operator report with bounded error samples, trace IDs and observed SQL edges. Match operations to metrics by controller and action. The argument is the cost per busy hour. Estimates sum request time including concurrency. Process-wide allocation deltas include overlapping work. Use single concurrency to isolate an endpoint. Treat reports as private and review before sharing.
+
+## Actions and release review
+
+For missing push events compare git ls-remote with GitHub's branch SHA, then inspect the Actions run list filtered by SHA and event. Confirm workflow state, repository permissions, account usage and service status. The main test and image scan workflows also accept manual dispatch. Use bin/build-history with a read-only gh session to refresh Builds. PR previews stay on the runner. Preview and candidate artifacts expire after seven days.
+
+Set repository variable RELEASE_PR=true only after allowing Actions to open PRs. The weekly proposal uses bin/release-info, never overwrites an existing release branch, and leaves tags and publication to maintainers. Run checks manually on bot-created branches if needed. Run make package and bin/check-package for isolated generator checks. The optional RubyGems publication job verifies the exact published version.

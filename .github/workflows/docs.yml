@@ -14,6 +14,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: preview-${{ github.sha }}
+          retention-days: 7
           path: tmp/site
       - if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@5f327015a708106f6f1b7c9a633901af30fe80cb
