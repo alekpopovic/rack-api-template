@@ -54,6 +54,7 @@ async function save(){
       </div>
     </section>
     <section>
+      <p v-if="profile.schema.length">After initialization run <code>bundle install &amp;&amp; bundle exec bin/design</code> to generate CRUD and migrations.</p>
       <h2 aria-live="polite">{{profile.active.length}} modules</h2>
       <p>{{profile.active.join(' · ') || 'Core only'}}</p>
       <Architecture />

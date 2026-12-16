@@ -49,7 +49,7 @@ export const useProfile = defineStore('profile',{
       zip.file(target.file,JSON.stringify(config,null,2)+'\n')
       zip.file('bin/profile.json',JSON.stringify(args))
       if(this.schema.length)zip.file('config/design.json',JSON.stringify(tables(this.schema),null,2))
-      zip.file('LOCAL_SETUP.md','# '+this.name+'\n\nRun bin/initialize-profile and bin/module doctor before starting.\n')
+      zip.file('LOCAL_SETUP.md','# '+this.name+'\n\nRun bin/initialize-profile and bin/module doctor before starting. If config/design.json exists run bundle install and bundle exec bin/design before migrations.\n')
       if(this.features.includes('slim')&&!this.features.includes('all')){
         const omitted=Object.values(modules).filter(id=>!this.active.includes(id))
         omitted.forEach(id=>zip.remove('modules/'+id))

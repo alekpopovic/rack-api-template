@@ -61,9 +61,6 @@ when "migration"
   else
     body = "# Add reversible schema changes here."
   end
-  if switches.include?("--search")
-    relations << %Q(      index Sequel.lit("to_tsvector('simple', external_id || ' ' || payload::text)"), type: :gin, name: :#{name}_search\n)
-  end
   files[format("db/migrations/%03d_%s.rb", version, name)] = "Sequel.migration do\n  change do\n    #{body}\n  end\nend\n"
 when "middleware"
   files["lib/rack_api/middleware/#{name}.rb"] = <<~RUBY
@@ -178,7 +175,10 @@ when "resource"
   sample = {}
   fields.each do |field|
     key, type = field.split(":", 2)
-    if type == "references"
+    if type&.match?(/\Aref=[a-z][a-z0-9_]{0,31}\z/)
+      references[key] = type.delete_prefix("ref=")
+      type = "string"
+    elsif type == "references"
       abort "Use a snake_case_id:references field" unless key.match?(/\A[a-z][a-z0-9_]{0,39}_id\z/)
       references[key] = ActiveSupport::Inflector.pluralize(key.delete_suffix("_id"))
       type = "string"
