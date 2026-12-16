@@ -6,12 +6,25 @@ require "optparse"
 require "securerandom"
 require "openssl"
 options = {}
-features = %w[postgres redis sidekiq jwt auth monitoring docker admin storage billing realtime notifications webhooks all]
+presets = {
+  "minimal" => [],
+  "standard" => %w[postgres sidekiq docker],
+  "saas" => %w[postgres sidekiq auth admin billing portal monitoring docker],
+  "ecommerce" => %w[postgres sidekiq admin storage billing webhooks search docker],
+  "microservice" => %w[postgres monitoring docker],
+  "realtime" => %w[postgres sidekiq realtime notifications docker],
+  "ai" => %w[postgres sidekiq ai monitoring docker],
+  "enterprise" => %w[postgres sidekiq auth admin monitoring runtime portal storage docker],
+}
+preset = nil
+features = %w[postgres redis sidekiq jwt auth monitoring docker admin storage billing realtime notifications webhooks ai search runtime portal all]
 parser = OptionParser.new do |opts|
   opts.banner = "rack-api-template new [NAME] [OPTIONS]"
+  opts.on("--preset NAME", presets.keys) { |value| preset = value }
   features.each { |flag| opts.on("--#{flag}") { options[flag] = true } }
 end
 parser.parse!
+presets.fetch(preset).each { |feature| options[feature] = true } if preset
 command, name = ARGV
 if command == "new" && !name && ARGV.size == 1
   print "Application name > "
@@ -42,8 +55,10 @@ files.each do |file|
 end
 Dir.chdir(name) do
   system(RbConfig.ruby, "bin/setup", "--env-only", exception: true)
+  options["auth"] = true if options["portal"]
+  options["postgres"] = true if options["portal"] || options["search"]
   full = !!options["all"]
-  modules = options.keys & %w[auth monitoring admin storage billing realtime notifications webhooks]
+  modules = options.keys & %w[auth monitoring admin storage billing realtime notifications webhooks ai search runtime portal]
   modules << "database" if options["postgres"]
   db = full || !!options["postgres"] || !!options["billing"] || !!options["webhooks"] || !!options["sidekiq"]
   jobs = full || !!options["sidekiq"]
@@ -73,6 +88,8 @@ Dir.chdir(name) do
     overrides.merge!(CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: SecureRandom.hex(32),
       CENTRIFUGO_HTTP_API_KEY: SecureRandom.hex(32), REALTIME_URL: "http://realtime:8000")
   end
+  overrides[:AI_MODEL] = "llama3.2" if options["ai"]
+  overrides[:AI_EMBED_MODEL] = "nomic-embed-text" if options["ai"]
   contents = File.read(".env")
   overrides.each do |key, value|
     line = "#{key}=#{value}"
@@ -81,5 +98,15 @@ Dir.chdir(name) do
   File.write(".env", contents)
   start = full ? "make platform" : options["docker"] ? (db ? "make up-db" : "make up") : "make setup && docker compose up -d redis && make dev"
   File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `bin/module doctor`, configure missing private settings, then run `#{start}`.\n")
+  if preset
+    File.open("LOCAL_SETUP.md", "a") do |out|
+      out.puts "", "## #{preset.capitalize} preset", ""
+      out.puts "Enabled modules", modules.map { |id| "- [#{id}](modules/#{id}/README.md)" }
+      out.puts "Configure the Stripe test environment before boot." if options["billing"]
+      out.puts "Set up the local models and check AI_BASE_URL from inside the worker container." if options["ai"]
+      out.puts "Add compose.realtime.yaml to the Compose stack for Centrifugo." if options["realtime"]
+      out.puts "Run bin/db migrate and configure tenant-bound OIDC claims." if options["portal"]
+    end
+  end
   puts "Created #{name}. Run cd #{name} && #{start}"
 end

@@ -446,3 +446,20 @@ Schedule `bin/recovery backup` daily and run `bin/recovery verify PATH` periodic
 ### Maintenance reports
 
 Install the isolated tools with `BUNDLE_GEMFILE=ops/quality/Gemfile bundle install`. Run `bin/quality --online` to check for newer compatible gems or omit the flag for offline review. Inspect tmp/quality for Reek findings, Flay duplication, Flog complexity, RubyCritic HTML, broken local links, single-reference method candidates and history. Dynamic dispatch requires manual review. Run make typecheck for policy signatures.
+
+### Project presets
+
+Run `rack-api-template new my-app --preset standard`. Add feature flags to extend the chosen preset. Review LOCAL_SETUP.md, run bin/module doctor and configure missing credentials before starting services.
+
+| Preset | Selected capabilities |
+| --- | --- |
+| minimal | Base API and Redis |
+| standard | PostgreSQL and Sidekiq |
+| saas | Developer portal, admin, auth, workers, billing, monitoring |
+| ecommerce | Storage, billing, webhooks, search, workers, admin |
+| microservice | PostgreSQL and monitoring |
+| realtime | Workers, notifications and Centrifugo credentials |
+| ai | Workers, monitoring and local model defaults |
+| enterprise | Portal, auth, admin, storage, runtime settings, monitoring and workers |
+
+Run bin/check-presets in the source repository to verify all eight generated configurations. External services require their own provisioning.

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+generator="$PWD/cli/rack-api-template"
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+cd "$work"
+for preset in minimal standard saas ecommerce microservice realtime ai enterprise; do
+  "$generator" new "app-$preset" --preset "$preset"
+  (
+    cd "app-$preset"
+    ruby bin/module validate
+    ruby bin/module export >tmp/enabled.json
+    grep -q "## .* preset" LOCAL_SETUP.md
+    case "$preset" in
+      minimal) grep -q '^{}' tmp/enabled.json;;
+      standard) grep -q '"jobs"' tmp/enabled.json;;
+      saas) grep -q '"billing"' tmp/enabled.json;;
+      ecommerce) grep -q '"search"' tmp/enabled.json;;
+      microservice) grep -q '"monitoring"' tmp/enabled.json;;
+      enterprise) grep -q '"portal"' tmp/enabled.json;;
+      *) grep -q "\"$preset\"" tmp/enabled.json;;
+    esac
+  )
+done
+if "$generator" new invalid --preset unknown 2>/dev/null; then exit 1; fi
+test ! -d invalid

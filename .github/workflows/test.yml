@@ -145,7 +145,7 @@ jobs:
       - name: Check retained Ruby objects after repeated requests
         run: bundle exec bin/memory-check
       - name: Build the template gem and clients
-        run: make package generate-client && bin/check-package && bin/test-upgrade
+        run: make package generate-client && bin/check-package && bin/check-presets && bin/test-upgrade
       - name: Check Compose configuration
         run: ./bin/setup --env-only && docker compose -f compose.yaml -f ops/compose.yaml config --no-env-resolution --quiet
       - name: Check optional services and deployment manifests
