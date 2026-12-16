@@ -34,12 +34,15 @@ module RackApi
       db[:ai_documents].where(tenant: @tenant).order(Sequel.lit("embedding <=> ?::vector", vector)).limit(3).select_map(:excerpt)
     end
 
-    def explain(status, db: nil, version: 1)
+    def explain(status, db: nil, version: 1, counts: {}, model: nil)
       raise ArgumentError unless status.is_a?(Integer) && status.between?(400, 599)
 
-      topic = "HTTP #{status}"
+      raise ArgumentError unless counts.keys.all? { |key| key.is_a?(Integer) && key.between?(100, 599) }
+      raise ArgumentError unless counts.values.all? { |value| value.is_a?(Integer) && value >= 0 }
+
+      topic = "HTTP #{status}. Seven day HTTP status counts #{JSON.generate(counts)}"
       context = db ? search(db, topic).join("\n") : ""
-      input = { model: ENV.fetch("AI_MODEL"), stream: true, max_tokens: 512,
+      input = { model: model || ENV.fetch("AI_MODEL"), stream: true, max_tokens: 512,
         messages: [{ role: "system", content: PROMPTS.fetch(version) }, { role: "user", content: "#{topic}\n#{context}" }] }
       payload = JSON.generate(input)
       reserve(payload.bytesize + 512)
@@ -59,6 +62,33 @@ module RackApi
         end
       end
       raise IOError unless response.success?
+    end
+
+    class << self
+      def models
+        [ENV.fetch("AI_MODEL"), *ENV.fetch("AI_EXTRA_MODELS", "").split(",")].reject(&:empty?).uniq
+      end
+
+      def report(input, settings)
+        tenant = input.fetch("tenant")
+        status = Integer(input.fetch("status").to_s, 10)
+        model = input.fetch("model")
+        raise ArgumentError unless models.include?(model) && status.between?(400, 599)
+        raise ArgumentError unless tenant.is_a?(String) && tenant.match?(/\A[\w-]{1,64}\z/) && [nil, tenant].include?(settings.dedicated_tenant)
+
+        cutoff = Time.now - 604_800
+        counts = Database.with_connection do |db|
+          db[:audit_entries].where(tenant_id: tenant).where { created_at >= cutoff }.group_and_count(:status).to_hash(:status, :count)
+        end
+        body = Enumerator.new do |out|
+          new(tenant).explain(status, counts: counts, model: model) { |chunk| out << chunk }
+        rescue RangeError
+          out << "Daily budget exceeded"
+        rescue StandardError
+          out << "Assistant unavailable"
+        end
+        [200, { "content-type" => "text/plain; charset=utf-8", "cache-control" => "no-store", "x-accel-buffering" => "no" }, body]
+      end
     end
 
     private

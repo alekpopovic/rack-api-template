@@ -49,6 +49,12 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% rows=stats[:recent] %>
 <% end %>
 <% if page=="system" %><section><h2>Live audit</h2><pre id="live"></pre></section><% end %>
+<% unless models.empty? %>
+<section><h2>Diagnostic assistant</h2>
+<p>Send only HTTP status counts from the last seven days to the selected model. No automatic changes.</p>
+<form id="assistant"><label>Tenant<input name="tenant" required></label><label>Status<input type="number" min="400" max="599" name="status" value="503" required></label>
+<label>Model<select name="model"><% models.each do |model| %><option><%= escape.call(model) %></option><% end %></select></label><button>Explain</button></form>
+<div id="answers" aria-live="polite"></div></section><% end %>
 <% if page=="modules" %>
 <section><h2>Prepare module configuration</h2>
 <p>Choose modules for the next restart. Dependencies are selected automatically. Review the downloaded file before replacing config/modules.json.</p>
@@ -243,7 +249,21 @@ if(table){
  })
  display()
 }
-if(location.pathname==='/admin/alerts')setTimeout(()=>{if(!document.hidden&&!document.querySelector('input:focus'))location.reload()},15000)
+const assistant=document.querySelector('#assistant')
+if(assistant)assistant.onsubmit=async e=>{
+ e.preventDefault()
+ const answer=document.createElement('pre')
+ document.querySelector('#answers').prepend(answer)
+ const input=Object.fromEntries(new FormData(assistant))
+ answer.textContent=input.status+' · '+input.model+'\n'
+ try{
+  const result=await fetch('/admin/alerts',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'<%= csrf %>'},body:JSON.stringify({...input,action:'explain'})})
+  if(!result.ok)throw Error()
+  const reader=result.body.pipeThrough(new TextDecoderStream()).getReader()
+  for(;;){const {done,value}=await reader.read();if(done)break;answer.textContent+=value}
+ }catch{answer.textContent+='Request failed'}
+}
+if(!assistant&&location.pathname==='/admin/alerts')setTimeout(()=>{if(!document.hidden&&!document.querySelector('input:focus'))location.reload()},15000)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/admin/console-worker.js').catch(()=>{})
 document.querySelector('#print').onclick=()=>window.print()
 const exportSheet=document.querySelector('#sheet')

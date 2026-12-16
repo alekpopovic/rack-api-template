@@ -85,6 +85,10 @@ module RackApi
 
         input = parameters(request)
         return reply(403, error: "Forbidden") unless Rack::Utils.secure_compare(input.delete("csrf").to_s, csrf)
+        if page == "alerts" && input["action"] == "explain" && defined?(Assistant) && Modules.new.enabled.include?("ai")
+          env.fetch("rack.logger").info(event: "admin_action", operator: actor, action: "explain")
+          return Assistant.report(input, @settings)
+        end
         return reply(422, error: "Invalid action") unless FORMS.fetch(page, {}).key?(input["action"])
 
         result = Database.with_connection { |db| Management::Execute.new(db, @settings).call(input) }
@@ -110,6 +114,7 @@ module RackApi
       forms = {} if page == "files" && !@settings.storage
       nonce = SecureRandom.hex(16)
       html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
+        models: page == "alerts" && writable && defined?(Assistant) && Modules.new.enabled.include?("ai") ? Assistant.models : [],
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
       [200, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",
         "content-security-policy" => "default-src 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'; style-src 'self' 'nonce-#{nonce}'; script-src 'nonce-#{nonce}'; form-action 'self'; connect-src 'self'; frame-ancestors 'none'" }, [html]]
