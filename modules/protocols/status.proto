@@ -1,0 +1,7 @@
+syntax = "proto3";
+package internal;
+service Status {
+  rpc Check (Probe) returns (Result);
+}
+message Probe {}
+message Result { bool ready = 1; }
