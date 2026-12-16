@@ -1,0 +1,3 @@
+# Runtime configuration
+
+Install runtime. Pipe a complete JSON snapshot such as {"flag_beta":25,"cache_ttl":45} to bin/runtime demo publish. Inspect history, diff 1 and rollback 1. Redis retains 100 revisions per environment, app and tenant. Resources checks plan overrides first, then experiment allocation. Use RackApi::Runtime.new(tenant).variant("beta", user_id) for stable user cohorts. Keep secrets outside snapshots. Reuse a RackApi::Runtime::Vault.new(path) reader for KV v2 values. Its fetch refreshes on demand every minute via the authenticated Vault CLI. Existing startup credentials still require restart.

@@ -10,6 +10,7 @@ module RackApi
       end
 
       def cache(key, ttl: 60, version: 1, stale: 30, &block)
+        ttl = Runtime.new(@tenant).current.fetch("cache_ttl", ttl) if defined?(Runtime) && Modules.new.enabled.include?("runtime")
         Cache.new(@tenant, key, version: version).fetch(ttl: ttl, stale: stale, &block)
       end
 
@@ -20,6 +21,10 @@ module RackApi
       def enabled?(feature)
         flags = RackApi.settings.plan(@tenant)&.flags
         return flags[feature.to_s] if flags&.key?(feature.to_s)
+        if defined?(Runtime) && Modules.new.enabled.include?("runtime")
+          variant = Runtime.new(@tenant).variant(feature, @tenant)
+          return variant == "B" if variant
+        end
 
         if RackApi.settings.database_enabled?
           override = Database.with_connection { |db| db[:feature_flags].where(name: feature.to_s).get(:enabled) }

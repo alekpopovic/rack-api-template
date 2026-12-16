@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+tenant, action, index = ARGV
+abort "Install runtime first" unless defined?(RackApi::Runtime)
+abort "Invalid tenant" unless tenant&.match?(/\A[\w-]{1,64}\z/)
+runtime = RackApi::Runtime.new(tenant)
+case action
+when "publish" then runtime.publish(JSON.parse(STDIN.read))
+when "history" then puts JSON.pretty_generate(runtime.history)
+when "diff" then puts JSON.pretty_generate(runtime.diff(Integer(index)))
+when "rollback" then runtime.rollback(Integer(index))
+else abort "Use TENANT publish|history|diff N|rollback N"
+end

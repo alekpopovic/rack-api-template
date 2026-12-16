@@ -1,0 +1,26 @@
+# frozen_string_literal: true
+
+require_relative "../modules/runtime/boot"
+
+RSpec.describe(RackApi::Runtime) do
+  it "checks ranges, compares versions and restores prior settings" do
+    data = []
+    redis = double("Redis")
+    store = double("Store")
+    allow(store).to(receive(:redis).and_yield(redis))
+    allow(redis).to(receive(:call) do |command, *args|
+      case command
+      when "EVAL" then data.unshift(args.last)
+      when "LRANGE" then data
+      when "LINDEX" then data.first
+      end
+    end)
+    runtime = described_class.new("tenant", store: store)
+    expect { runtime.publish("flag_beta" => 101) }.to(raise_error(ArgumentError))
+    runtime.publish("flag_beta" => 100)
+    runtime.publish("flag_beta" => 0)
+    expect(runtime.diff(1)).to(eq("flag_beta" => [100, 0]))
+    runtime.rollback(1)
+    expect(runtime.variant("beta", "subject")).to(eq("B"))
+  end
+end
