@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require_relative "design_fields"
+count = Integer(ARGV.fetch(0, "5"))
+abort "Choose 1 to 100 rows" unless (1..100).cover?(count)
+parents = []
+JSON.parse(File.read("config/design.json")).each do |table|
+  name = table.fetch("name")
+  count.times do |i|
+    payload = table.fetch("fields").to_h do |field|
+      key = field.fetch("name")
+      schema, example = DesignFields.build(field, parents)
+      value = case field.fetch("type")
+      when *parents then "#{field["type"]}-#{i + 1}"
+      when "uuid" then format("00000000-0000-4000-8000-%012d", i + 1)
+      when "string"
+        text = case key
+        when /email/ then "demo#{i + 1}@example.invalid"
+        when /name|title/ then "#{%w[Ana Luka Mina Ivan][i % 4]} #{i + 1}"
+        else "#{key.tr("_", " ").capitalize} #{i + 1}"
+        end
+        text.ljust(schema.fetch("minLength", 0), "x")[0, schema.fetch("maxLength", 4096)]
+      when "enum" then schema["enum"][i % schema["enum"].size]
+      when "integer", "decimal" then [example + i, schema.fetch("maximum", example + i)].min
+      when "boolean" then i.even?
+      else example
+      end
+      [key, value]
+    end
+    puts JSON.generate(resource: name, external_id: "#{name}-#{i + 1}", payload: payload)
+  end
+  parents << name
+end
