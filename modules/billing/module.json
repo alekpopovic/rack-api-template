@@ -7,6 +7,10 @@
   },
   "credentials": [
     "STRIPE_API_KEY",
-    "STRIPE_WEBHOOK_SECRET", "STRIPE_CUSTOMERS", "STRIPE_PRICES", "BILLING_RETURN_URL"
-  ]
+    "STRIPE_WEBHOOK_SECRET",
+    "STRIPE_CUSTOMERS",
+    "STRIPE_PRICES",
+    "BILLING_RETURN_URL"
+  ],
+  "version": "1.0.0"
 }

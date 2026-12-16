@@ -1,1 +1,10 @@
-{"requires":[],"settings":{},"credentials":["AI_BASE_URL","AI_MODEL","AI_DAILY_BUDGET"]}
+{
+  "requires": [],
+  "settings": {},
+  "credentials": [
+    "AI_BASE_URL",
+    "AI_MODEL",
+    "AI_DAILY_BUDGET"
+  ],
+  "version": "1.0.0"
+}

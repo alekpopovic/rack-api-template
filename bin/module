@@ -49,6 +49,8 @@ when "upgrade", "vendor"
       raise
     end
   end
+when "versions"
+  puts JSON.pretty_generate(modules.catalog.transform_values { |m| Gem::Version.new(m.fetch("version", "1.0.0")).to_s })
 when "list"
   modules.catalog.each_key { |id| puts "#{id} #{modules.enabled.include?(id) ? 'enabled' : 'available'}" }
 when "doctor"

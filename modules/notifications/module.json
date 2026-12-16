@@ -3,5 +3,6 @@
   "settings": {
     "NOTIFICATIONS_ENABLED": "true"
   },
-  "credentials": []
+  "credentials": [],
+  "version": "1.0.0"
 }

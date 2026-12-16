@@ -100,6 +100,15 @@ when "key-usage"
 when "status"
   puts "Installed migration #{version}"
   Dir["db/migrations/*.rb"].sort.each { |path| puts "#{File.basename(path).to_i <= version ? 'up' : 'down'} #{path}" }
+when "module-migrate", "module-rollback"
+  abort "Select an enabled module" unless RackApi::Modules.new.enabled.include?(id)
+  table = :"module_#{id}_schema"
+  current = db.table_exists?(table) ? db[table].get(:version) : 0
+  rollback = command == "module-rollback"
+  abort "No migration to reverse" if rollback && current.zero?
+  puts "#{id} schema #{current} -> #{rollback ? current - 1 : "latest"}"
+  exit unless ARGV[2] == "--apply"
+  RackApi::Database.migrate(db, only_module: id, **(rollback ? {target: current - 1} : {}))
 when "migrate"
   RackApi::Database.migrate(db)
 when "rollback"

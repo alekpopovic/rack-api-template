@@ -7,5 +7,6 @@
     "ADMIN_USERNAME",
     "ADMIN_PASSWORD",
     "ADMIN_SESSION_SECRET"
-  ]
+  ],
+  "version": "1.0.0"
 }

@@ -8,5 +8,6 @@
   "credentials": [
     "WEBHOOK_URL",
     "WEBHOOK_SECRET"
-  ]
+  ],
+  "version": "1.0.0"
 }

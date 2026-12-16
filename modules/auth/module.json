@@ -6,5 +6,6 @@
   "credentials": [
     "OIDC_ISSUER",
     "OIDC_AUDIENCE"
-  ]
+  ],
+  "version": "1.0.0"
 }

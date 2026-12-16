@@ -5,5 +5,10 @@
   "settings": {
     "REALTIME_ENABLED": "true"
   },
-  "credentials": ["CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY", "CENTRIFUGO_HTTP_API_KEY", "REALTIME_URL"]
+  "credentials": [
+    "CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY",
+    "CENTRIFUGO_HTTP_API_KEY",
+    "REALTIME_URL"
+  ],
+  "version": "1.0.0"
 }

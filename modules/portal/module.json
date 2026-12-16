@@ -1,1 +1,11 @@
-{"requires":["database","auth"],"settings":{"MANAGED_KEYS":"true"},"credentials":[]}
+{
+  "requires": [
+    "database",
+    "auth"
+  ],
+  "settings": {
+    "MANAGED_KEYS": "true"
+  },
+  "credentials": [],
+  "version": "1.0.0"
+}

@@ -112,13 +112,19 @@ module RackApi
         false
       end
 
-      def migrate(db, **options)
+      def migrate(db, only_module: nil, **options)
         require "sequel/extensions/migration"
         schema = db.get(Sequel.function(:current_schema))
         key = Digest::SHA256.hexdigest("rack-api:migrations:#{schema}")[0, 15].to_i(16)
         # Preserve Sequel’s default lock for upgrades from earlier releases.
         key = 4_966_325_471_869_609_408 if schema == "public"
         db.with_advisory_lock(key, wait: true) do
+          if only_module
+            dir = Modules.new.files("migrations").find { |path| File.basename(File.dirname(path)) == only_module }
+            raise ArgumentError, "No active migration directory" unless dir
+
+            next Sequel::Migrator.run(db, dir, table: :"module_#{only_module}_schema", **options)
+          end
           Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), **options)
           unless options.key?(:target)
             Modules.new.files("migrations").each do |dir|
