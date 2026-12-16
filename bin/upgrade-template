@@ -1,24 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $# == 1 || ${2:-} == --apply || ${2:-} == --check ]]; then
+  [[ -f .template-revision ]] || { echo "Specify OLD and NEW on the first upgrade"; exit 2; }
+  set -- "$(cat .template-revision)" "$@"
+fi
 [[ $# -ge 2 && $# -le 3 && ${3:---check} =~ ^--(check|apply)$ ]] || { echo "Usage: bin/upgrade-template OLD NEW [--apply]"; exit 2; }
 old=$(git rev-parse --verify --end-of-options "$1^{commit}")
 new=$(git rev-parse --verify --end-of-options "$2^{commit}")
 git merge-base --is-ancestor "$old" "$new"
 git diff --quiet && git diff --cached --quiet || { echo "Commit local work before upgrading"; exit 1; }
 paths=(. ':(exclude).github/**' ':(exclude).agents/**' ':(exclude).codex/**' ':(exclude).kamal/**' ':(exclude)cli/**' ':(exclude)AGENTS.md')
+if [[ -f config/omitted.json ]]; then
+  omitted=$(ruby -rjson -e 'JSON.parse(File.read("config/omitted.json")).each { |name| abort unless /\A[a-z][a-z0-9_]*\z/.match?(name); puts name }')
+  for name in $omitted; do paths+=(":(exclude)modules/$name/**"); done
+  paths+=(':(exclude)web/**' ':(exclude)ops/quality/**')
+fi
+record_revision() {
+  if [[ ${3:-} == --apply ]]; then
+    [[ ! -L .template-revision ]] || exit 1
+    echo "$new" >.template-revision
+    git add .template-revision
+  fi
+}
 patch=$(mktemp)
 trap 'rm -f "$patch" "$patch.index" "$patch.index.lock"' EXIT
 git diff --binary --full-index "$old" "$new" -- "${paths[@]}" >"$patch"
-if [[ ! -s $patch ]]; then echo "Already current"; exit; fi
+if [[ ! -s $patch ]]; then echo "No managed changes"; record_revision "$@"; exit; fi
 git apply --stat "$patch"
-git apply --check --3way "$patch"
+
 (
   export GIT_INDEX_FILE="$patch.index"
   git read-tree HEAD
-  git apply --cached --3way "$patch"
+  git apply --cached --3way "$patch" || { git diff --name-only --diff-filter=U; exit 1; }
   [[ -z $(git ls-files -u) ]] || { echo "Conflicting changes"; exit 1; }
 )
 if [[ ${3:-} == --apply ]]; then
   git apply --3way "$patch"
+  record_revision "$@"
   git diff --cached --check
 fi

@@ -36,7 +36,7 @@ if commands.key?(ARGV.first)
     end
     args.concat(ARGV)
   when "upgrade"
-    abort "Supply old and new refs" unless ARGV.size == 2
+    abort "Supply [old] new revision" unless (1..2).cover?(ARGV.size)
     args.concat(ARGV)
     args << "--apply" if apply
   when "plugin"
@@ -94,7 +94,9 @@ unless initializing
   else
     IO.popen(["git", "-C", root, "ls-files", "-z"], &:read).split("\0")
   end
+  revision = spec ? spec.metadata["template_sha"] : IO.popen(["git", "-C", root, "rev-parse", "HEAD"], &:read).strip
   Dir.mkdir(name)
+  File.write(File.join(name, ".template-revision"), "#{revision}\n") if revision&.match?(/\A[a-f0-9]{40}\z/)
   files.each do |file|
     next if file.start_with?("cli/", ".agents/", ".codex/", ".github/", ".kamal/") || file == "AGENTS.md"
 

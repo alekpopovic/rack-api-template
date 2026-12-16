@@ -20,6 +20,9 @@ test "$(cat managed)" = before
 "$script" "$base" "$next" --apply
 test "$(cat managed)" = after
 test "$(cat custom)" = keep
+test "$(cat .template-revision)" = "$next"
+git commit -qm upgraded
+"$script" "$next"
 git switch -qc conflict "$base" --discard-changes
 echo conflict >managed
 git commit -qam conflict
