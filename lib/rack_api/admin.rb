@@ -113,7 +113,7 @@ module RackApi
       forms = {} if ["keys", "clients"].include?(page) && !@settings.managed_keys
       forms = {} if page == "files" && !@settings.storage
       nonce = SecureRandom.hex(16)
-      html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
+      html = @template.result_with_hash(layout_key: Digest::SHA256.hexdigest([@settings.app_name, actor].join("\0")), page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
         models: page == "alerts" && writable && defined?(Assistant) && Modules.new.enabled.include?("ai") ? Assistant.models : [],
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
       [200, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",

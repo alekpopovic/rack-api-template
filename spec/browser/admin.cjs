@@ -19,6 +19,11 @@ async function verify(){
     await page.keyboard.press('/')
     assert.equal(await page.evaluate(()=>document.activeElement.id),'lookup')
     await page.keyboard.press('Escape')
+    const resize=page.locator('#tile-requests button')
+    await resize.click()
+    await page.reload()
+    assert.equal(await resize.getAttribute('aria-pressed'),'true')
+    await resize.click()
     const nav=page.locator('nav')
     const image=await nav.screenshot({animations:'disabled'})
     const path='tmp/browser/navigation.png'
