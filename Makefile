@@ -274,3 +274,7 @@ disk-usage resource-report cleanup-preview cleanup-project:
 flamegraph:
 	PROFILE=cpu bundle exec bin/benchmark
 	bundle exec stackprof tmp/profile-cpu.dump --d3-flamegraph > tmp/flamegraph.html
+
+.PHONY: housekeeping
+housekeeping:
+	bin/housekeeping --apply

@@ -27,7 +27,7 @@ case "$1" in
     echo "Dedicated builder $project-cache (unused cache older than 7 days)"
     if docker buildx inspect "$project-cache" >/dev/null 2>&1; then
       docker buildx du --builder "$project-cache"
-      if [[ $1 == cleanup-project ]]; then docker buildx prune --builder "$project-cache" --filter until=168h; fi
+      if [[ $1 == cleanup-project ]]; then docker buildx prune --builder "$project-cache" --filter until=168h --max-used-space 4gb; fi
     fi ;;
   *) exit 2 ;;
 esac

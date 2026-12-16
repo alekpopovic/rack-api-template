@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case ${1:---preview} in --preview|--apply) ;; *) exit 2;; esac
+usage=$(df -Pk . | awk 'END {print $5+0}')
+level=ok
+if ((usage>=95)); then level=critical; elif ((usage>=90)); then level=high; elif ((usage>=80)); then level=warning; fi
+echo "Disk $usage% ($level)"
+mkdir -p tmp/exports
+find tmp/exports -maxdepth 1 -type f -name 'project-*.zip' -mtime +7 -print0 |
+while IFS= read -r -d '' file; do
+  echo "Expired $file"
+  if [[ ${1:-} == --apply ]]; then unlink "$file"; fi
+done
+find log -maxdepth 1 -type f -name '*.log.[0-9]' -mtime +1 -print0 |
+while IFS= read -r -d '' file; do
+  echo "Compress $file"
+  if [[ ${1:-} == --apply ]]; then gzip -- "$file"; fi
+done

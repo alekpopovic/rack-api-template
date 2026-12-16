@@ -383,3 +383,7 @@ Run make flamegraph for the local example endpoint. Pipe JSON log lines to `bin/
 For missing push events compare git ls-remote with GitHub's branch SHA, then inspect the Actions run list filtered by SHA and event. Confirm workflow state, repository permissions, account usage and service status. The main test and image scan workflows also accept manual dispatch. Use bin/build-history with a read-only gh session to refresh Builds. PR previews stay on the runner. Preview and candidate artifacts expire after seven days.
 
 Set repository variable RELEASE_PR=true only after allowing Actions to open PRs. The weekly proposal uses bin/release-info, never overwrites an existing release branch, and leaves tags and publication to maintainers. Run checks manually on bot-created branches if needed. Run make package and bin/check-package for isolated generator checks. The optional RubyGems publication job verifies the exact published version.
+
+## Local retention
+
+Schedule make housekeeping daily from the project root. Preview with bin/housekeeping. Only generated project ZIPs older than seven days in tmp/exports and rotated numeric log segments qualify. Compose uses bounded local logs. Monitor disk output at 80, 90 and 95 percent. Dedicated builder pruning targets 4 GB subject to age and active references.
