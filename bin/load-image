@@ -5,6 +5,7 @@ name="rack-k6-$(ruby -rsecurerandom -e 'print SecureRandom.hex(6)')"
 export CLIENT_API_KEY="$(ruby -rsecurerandom -e 'print SecureRandom.hex(32)')"
 docker network create "$name"
 cleanup_load_test() {
+  if [[ -n ${sampler:-} ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" || true; fi
   docker stop "$name" >/dev/null || true
   docker network rm "$name" >/dev/null
 }
@@ -17,4 +18,17 @@ for attempt in {1..30}; do
   fi
   sleep 1
 done
-docker run --rm --network "$name" -e CLIENT_API_KEY -e PROFILE -e SOAK_DURATION -v "$PWD/bench:/scripts:ro" grafana/k6:1.0.0 run --quiet /scripts/load.js
+report=()
+if [[ ${PROFILE:-} == soak ]]; then
+  mkdir -p tmp/endurance
+  report=(--summary-export=/reports/summary.json)
+  (
+    while true; do
+      docker stats --no-stream --format '{{json .}}' "$name" | ruby -rjson -e 'puts JSON.generate(JSON.parse(STDIN.read).merge(timestamp: Time.now.to_i))'
+      sleep 30
+    done
+  ) >tmp/endurance/resources.jsonl &
+  sampler=$!
+fi
+mkdir -p tmp/endurance
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tmp/endurance:/reports" --network "$name" -e CLIENT_API_KEY -e PROFILE -e SOAK_DURATION -v "$PWD/bench:/scripts:ro" grafana/k6:1.0.0 run --quiet "${report[@]}" /scripts/load.js
