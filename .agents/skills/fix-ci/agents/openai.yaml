@@ -1,0 +1,3 @@
+interface:
+  display_name: "Fix CI"
+  short_description: "Diagnose GitHub Actions failures by job and SHA"

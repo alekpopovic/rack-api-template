@@ -1,0 +1,3 @@
+interface:
+  display_name: "Performance Review"
+  short_description: "Measure latency, throughput and Ruby memory use"

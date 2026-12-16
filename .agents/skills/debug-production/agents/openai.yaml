@@ -1,0 +1,3 @@
+interface:
+  display_name: "Debug Production"
+  short_description: "Correlate incidents with logs, metrics and traces"

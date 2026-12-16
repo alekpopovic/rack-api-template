@@ -1,0 +1,3 @@
+interface:
+  display_name: "Optimize Database"
+  short_description: "Diagnose PostgreSQL query and index performance"

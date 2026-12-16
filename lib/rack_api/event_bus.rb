@@ -25,7 +25,7 @@ module RackApi
     end
 
     def lag
-      return @js.consumer_info(@js.stream_name_by_subject(@stream), @group).num_pending if @js
+      return @js.consumer_info(@js.find_stream_name_by_subject(@stream), @group).num_pending if @js
 
       redis("XINFO", "GROUPS", @stream).map { |g| hash(g) }.find { |g| g["name"] == @group }
     end
@@ -39,7 +39,7 @@ module RackApi
     def poll(&handler)
       if @js
         @subscription ||= @js.pull_subscribe(@stream, @group)
-        @subscription.fetch(10, timeout: 1).each do |message|
+        @subscription.fetch(10, no_wait: true).each do |message|
           deliver(JSON.parse(message.data), &handler)
           message.ack
         end

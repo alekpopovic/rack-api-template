@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+name="streams-$(openssl rand -hex 6)"
+cleanup() {
+  docker rm -fv "$name-nats" "$name-redis" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+docker run --rm --name "$name-nats" -dp 127.0.0.1::4222 nats:2.11-alpine -js >/dev/null
+docker run --rm --name "$name-redis" -dp 127.0.0.1::6379 redis:7.4-alpine >/dev/null
+export NATS_URL="nats://$(docker port "$name-nats" 4222/tcp)"
+export REDIS_URL="redis://$(docker port "$name-redis" 6379/tcp)"
+export RACK_ENV=test BUNDLE_WITH=integrations
+bundle exec ruby -r./config/boot - <<'RUBY'
+require "nats/client"
+connection = NATS.connect(ENV.fetch("NATS_URL"))
+js = connection.jetstream
+js.add_stream(name: "demo", subjects: ["rack-api.events"])
+[nil, js].each do |adapter|
+  bus = RackApi::EventBus.new(nil, group: "qa", schemas: { ["test", 1] => ->(data) { data["value"] == 1 } }, jetstream: adapter)
+  def bus.deliver(event)
+    yield event
+  end
+  id = bus.publish("test", "qa", {"value" => 1})
+  seen = []
+  2.times { bus.poll { |event| seen << event["id"] } }
+  abort "Unexpected delivery" unless seen == [id]
+  abort "Unexpected lag" unless (adapter ? bus.lag : bus.lag.fetch("lag")) == 0
+end
+connection.close
+puts "Both event transports passed"
+RUBY

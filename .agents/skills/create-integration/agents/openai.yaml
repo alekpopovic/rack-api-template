@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Integration"
+  short_description: "Build optional adapters for external services"

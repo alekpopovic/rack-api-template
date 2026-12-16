@@ -1,0 +1,3 @@
+interface:
+  display_name: "Update Documentation"
+  short_description: "Synchronize guides, API schemas and generated SDKs"

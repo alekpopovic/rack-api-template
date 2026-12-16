@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Auth"
+  short_description: "Configure OIDC login and scoped team access"
