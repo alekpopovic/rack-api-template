@@ -74,6 +74,10 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       repo.create("one", { "x" => 1 })
       first = db[:record_events].get(:id)
       repo.change("one", 1, "updated") { { payload: { "x" => 2 } } }
+      projection = RecordProjection.new(db, "demo")
+      expect(projection.summary).to(eq([{ action: "updated", total: 1 }]))
+      expect(projection.recent.first).to(include(external_id: "one", version: 2))
+      expect(RecordProjection.new(db, "other").recent).to(eq([]))
       expect(history.replay("one", through: first)[:payload]["x"]).to(eq(1))
       expect(history.replay("one")[:payload]["x"]).to(eq(2))
       expect(RecordHistory.new(db, "other").replay("one")).to(be_nil)
@@ -81,6 +85,7 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(history.replay("two")).to(be_nil)
       repo.change("one", 2, "deleted") { { deleted_at: Time.now } }
       expect(history.replay("one")).to(be_nil)
+      expect(projection.recent).to(eq([]))
       repo.recover("one", 3, purge: true)
       expect(history.replay("one", through: first)).to(be_nil)
     end

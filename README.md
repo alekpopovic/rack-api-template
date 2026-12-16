@@ -533,3 +533,5 @@ CI runs four combinations across Ruby 4.0.9 and 4.0.10, PostgreSQL 16 and 17, Re
 ### Record events
 
 After migration 013, enable `RECORD_EVENT_STORE=true` for transactional snapshot events on core record writes. Use `RecordHistory.new(db, tenant).replay(external_id, through: event_id)` to reconstruct the last state at a sequence. Stored payloads retain field encryption. History begins when enabled. Purge redacts earlier payloads. Keep recording enabled across all writers until historical data is retired.
+
+The CQRS read model for event-enabled records is available via `bundle exec bin/tenant projection TENANT`. It derives latest action counts and the last 100 active references without reading payloads. Commands continue through RecordRepository. The history table is included in tenant export and purge.

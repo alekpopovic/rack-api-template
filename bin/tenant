@@ -3,15 +3,19 @@
 
 require_relative "../config/boot"
 action, tenant = ARGV
-abort "Usage: bin/tenant summary|export|purge TENANT" unless %w[summary export purge].include?(action) && tenant&.match?(/\A[\w-]{1,64}\z/)
+abort "Usage: bin/tenant summary|projection|export|purge TENANT" unless %w[summary projection export purge].include?(action) && tenant&.match?(/\A[\w-]{1,64}\z/)
 abort "Tenant mismatch" if RackApi.settings.dedicated_tenant && tenant != RackApi.settings.dedicated_tenant
 db = RackApi::Database.writer
 db.transaction(isolation: :repeatable) do
   db.get(Sequel.function(:set_config, "rack.tenant", tenant, true))
   tables = RackApi::ResourceTables::ALL.reverse + [:batch_schedules, :batch_limits, :batch_jobs, :managed_keys, :audit_entries]
+  tables << :record_events if db.table_exists?(:record_events)
   scopes = tables.to_h { |name| [name, db[name].where(tenant_id: tenant)] }
   scopes[:outbox_events] = db[:outbox_events].where(Sequel.lit("payload->>'tenant_id' = ?", tenant))
   case action
+  when "projection"
+    report = RecordProjection.new(db, tenant)
+    puts JSON.generate(summary: report.summary, recent: report.recent)
   when "export"
     file = "tenant-#{tenant}-#{Time.now.to_i}.jsonl"
     File.open(file, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |out|
