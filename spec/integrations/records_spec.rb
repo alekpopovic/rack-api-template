@@ -119,6 +119,21 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(db[:batch_jobs].where(state: "cancelled").count).to(eq(2))
     end
 
+    it "persists workflow signals and prevents duplicate dispatch after restart" do
+      require_relative "../../modules/jobs/boot"
+      Sequel::Migrator.run(db, "modules/jobs/migrations", table: :module_jobs_schema)
+      run = RackApi::WorkflowRun.new(db, "demo")
+      id = run.start("version: 1\nnodes: {ship: {items: [one], event: paid, approval: true}}")
+      run.advance(id, "pause")
+      run.advance(id, "event", "paid")
+      run.advance(id, "approve", "ship")
+      expect(db[:batch_jobs].count).to(eq(0))
+      mapping = run.advance(id, "resume")
+      expect(RackApi::WorkflowRun.new(db, "demo").advance(id)).to(eq(mapping))
+      expect(db[:batch_jobs].count).to(eq(1))
+      expect { RackApi::WorkflowRun.new(db, "other").advance(id) }.to(raise_error(KeyError))
+    end
+
     it "samples table growth, locks and bounded query plans" do
       stats = RackApi::Diagnostics.new(db)
       2.times { stats.snapshot }

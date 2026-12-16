@@ -33,6 +33,25 @@ module RackApi
       end
     end
 
+    def settled?(states)
+      return false unless states.values.all? { |state| %w[completed failed cancelled].include?(state) }
+
+      skipped = []
+      loop do
+        blocked = (@nodes.keys - states.keys - skipped).select do |id|
+          node = @nodes.fetch(id)
+          expected = node.fetch("on", "completed")
+          node.fetch("after", []).any? do |parent|
+            skipped.include?(parent) || (states.key?(parent) && expected != "always" && expected != states[parent])
+          end
+        end
+        break if blocked.empty?
+
+        skipped.concat(blocked)
+      end
+      (@nodes.keys - states.keys - skipped).empty?
+    end
+
     def export
       YAML.dump(@document)
     end

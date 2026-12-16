@@ -1,0 +1,9 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+tenant, action, id, value = ARGV
+abort "Install jobs first" unless defined?(RackApi::WorkflowRun)
+abort "Invalid tenant" unless tenant&.match?(/\A[\w-]{1,64}\z/) && [nil, tenant].include?(RackApi.settings.dedicated_tenant)
+flow = RackApi::WorkflowRun.new(RackApi::Database.pool, tenant)
+puts JSON.generate(action == "start" ? flow.start(STDIN.read) : flow.advance(id,action,value))

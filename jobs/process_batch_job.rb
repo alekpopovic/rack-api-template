@@ -8,6 +8,13 @@ class ProcessBatchJob < ApplicationJob
 
     db = RackApi::Database.pool
     schedule(db)
+    if defined?(RackApi::WorkflowRun) && db.table_exists?(:workflow_runs)
+      db[:workflow_runs].where(paused: false, finished: false).order(:updated_at).limit(20).select(:tenant, :id).all.each do |run|
+        RackApi::WorkflowRun.new(db, run[:tenant]).advance(run[:id])
+      rescue RackApi::Errors::RequestError => error
+        raise unless error.status == 429
+      end
+    end
     parents = db[:batch_jobs].where(state: BatchRepository::ACTIVE).select(:id)
     blocked = db[:job_edges].where(parent: parents).select(:child)
     ready = db[:batch_jobs].where(state: BatchRepository::ACTIVE, paused: false).exclude(id: blocked)
