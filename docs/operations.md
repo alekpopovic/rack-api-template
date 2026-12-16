@@ -387,3 +387,7 @@ Set repository variable RELEASE_PR=true only after allowing Actions to open PRs.
 ## Local retention
 
 Schedule make housekeeping daily from the project root. Preview with bin/housekeeping. Only generated project ZIPs older than seven days in tmp/exports and rotated numeric log segments qualify. Compose uses bounded local logs. Monitor disk output at 80, 90 and 95 percent. Dedicated builder pruning targets 4 GB subject to age and active references.
+
+## Database review and staging
+
+Use BUNDLE_WITH=integrations bundle exec bin/db-review indexes. Inspect invalid builds and reset time before changing indexes. Preview online and append --apply for the concurrent active-record index outside a transaction. Confirm the index is valid and measure writes before retaining it. Use sample COUNT for deterministic JSONL or anonymize TENANT to preserve row counts and version distribution with fresh identifiers and entirely synthetic payloads. Archive partitions are created monthly by Archive.move. Configure standby writers only after arranging external promotion and fencing.

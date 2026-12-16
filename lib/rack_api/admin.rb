@@ -258,7 +258,7 @@ module RackApi
         db[:pg_stat_statements].select(:queryid, :calls, :mean_exec_time, :total_exec_time, :rows, (Sequel[:mean_exec_time] >= @settings.slow_ms).as(:slow))
           .reverse(:total_exec_time).limit(25).all
       when "database"
-        [{ connections: db.pool.size, limit: db.pool.max_size, lag_bytes: Database.lag(@settings.replica ? Database.reader(@settings.replica, db) : db), migration: db[:schema_info].get(:version) }]
+        [{ connections: db.pool.size, busy: db.pool.respond_to?(:allocated) ? db.pool.allocated.size : nil, limit: db.pool.max_size, lag_bytes: Database.lag(@settings.replica ? Database.reader(@settings.replica, db) : db), migration: db[:schema_info].get(:version) }]
       when "keys"
         usage = db[:audit_entries].group(:key_id).select(:key_id, Sequel.function(:max, :created_at).as(:last)).to_hash(:key_id, :last)
         db[:managed_keys].select(:id, :tenant_id, :role, :scopes, :expires_at, :revoked_at).reverse(:created_at).limit(100).all.map do |key|

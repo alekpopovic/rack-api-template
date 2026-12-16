@@ -1,0 +1,42 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+mode, name, count = ARGV
+count = name if mode == "sample"
+case mode
+when "sample"
+  size = Integer(count || "100")
+  abort "Use 1 to 100000 rows" unless size.between?(1, 100_000)
+  size.times do |id|
+    puts JSON.generate(external_id: "order-#{id}", payload: { email: "user#{id}@example.test", total_cents: 100 + (id * 3571 % 95000), state: %w[paid pending shipped][id%3] })
+  end
+when "anonymize"
+  abort "Expected tenant" unless name&.match?(/\A[\w-]{1,64}\z/) && [nil, name].include?(RackApi.settings.dedicated_tenant)
+  salt = SecureRandom.hex(32)
+  RackApi::Database.resource(RackApi.settings, name, read:true) do |db|
+    db[:records].where(tenant_id:name, deleted_at:nil).select(:id,:lock_version).order(:id).paged_each do |row|
+      ref = Digest::SHA256.hexdigest("#{salt}-#{row[:id]}")[0,24]
+      puts JSON.generate(external_id: ref, payload: {version:row[:lock_version], email:"#{ref}@example.test"})
+    end
+  end
+when "indexes"
+  db = RackApi::Database.pool
+  puts JSON.pretty_generate(db.fetch(<<~SQL).all)
+    SELECT s.relname, s.indexrelname, pg_relation_size(s.indexrelid) AS bytes, s.idx_scan,
+           d.stats_reset, NOT i.indisvalid AS invalid,
+           CASE WHEN NOT i.indisvalid THEN 'review interrupted build'
+                WHEN s.idx_scan = 0 AND NOT i.indisunique THEN 'review usage since reset'
+                ELSE 'retain' END AS recommendation
+    FROM pg_stat_user_indexes s
+    JOIN pg_index i ON i.indexrelid = s.indexrelid
+    JOIN pg_stat_database d ON d.datname=current_database()
+    WHERE s.schemaname=current_schema()
+    ORDER BY bytes DESC LIMIT 100
+  SQL
+when "online"
+  sql = "CREATE INDEX CONCURRENTLY IF NOT EXISTS records_active_updated ON records (tenant_id, updated_at DESC) WHERE deleted_at IS NULL"
+  puts sql
+  RackApi::Database.pool.run(sql) if name=="--apply"
+else abort "Use indexes, sample COUNT, anonymize TENANT or online [--apply]"
+end
