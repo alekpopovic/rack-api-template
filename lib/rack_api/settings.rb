@@ -4,7 +4,7 @@ require "ipaddr"
 
 module RackApi
   class Settings
-    attr_reader :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
+    attr_reader :workflow_parallelism, :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
       :db_pool, :worker_pool, :statement_timeout, :lock_timeout, :cache_url, :cache_ttl
     attr_reader :deprecation, :sunset, :records_enabled, :outbox_enabled, :retention_days
     attr_reader :subject_limit, :tier_limits, :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
@@ -156,6 +156,7 @@ module RackApi
       @web_concurrency = integer("WEB_CONCURRENCY", 0, 0..128)
       @sidekiq_concurrency = integer("SIDEKIQ_CONCURRENCY", 5)
       @db_pool = integer("DB_POOL", @max_threads)
+      @workflow_parallelism = integer("WORKFLOW_PARALLELISM", @sidekiq_concurrency.clamp(1, 20), 1..100)
       @worker_pool = integer("WORKER_DB_POOL", @sidekiq_concurrency)
       @sidekiq_timeout = integer("SIDEKIQ_TIMEOUT", 25)
       @max_request_bytes = integer("MAX_REQUEST_BYTES", 1_048_576, 1..100_000_000)

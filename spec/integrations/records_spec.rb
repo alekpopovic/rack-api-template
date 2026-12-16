@@ -126,6 +126,11 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       allow(settings).to(receive(:jobs_enabled).and_return(true))
       allow(RackApi::Database).to(receive(:pool).and_return(db))
       id = RackApi::WorkflowRun.new(db, "demo").start("version: 1\nnodes: {ship: {items: [one]}}")
+      queue = double(size: 0)
+      require "sidekiq/api"
+      allow(Sidekiq::Queue).to(receive(:new).with("low").and_return(queue))
+      expect(WorkflowTickJob).to(receive(:perform_async).with("demo", id, anything))
+      ProcessBatchJob.new.perform
       revision = db[:workflow_runs].get(:updated_at).iso8601(6)
       threads = Array.new(2) { Thread.new { WorkflowTickJob.new.perform("demo", id, revision) } }
       threads.each(&:value)

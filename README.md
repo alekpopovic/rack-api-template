@@ -517,3 +517,5 @@ Run `make builder` with Node 22+ and serve `tmp/site` over HTTP. Open `/builder/
 ### Language selection
 
 Send `Accept-Language: sr-Latn` for Serbian API error messages. Error codes, field names and request IDs remain stable. English is the default. The admin language switch saves each operator's preference. Notification adapters can call `deliver(user, "Job completed", language: "sr")`. Maintain shared message translations in `config/sr.json`. Unrecognized free text stays in the original language.
+
+`WORKFLOW_PARALLELISM` caps workflow ticks enqueued per scheduler pass (1–100, default Sidekiq concurrency up to 20). Dispatch shrinks with the low queue backlog and available DB connections. The worker thread pool remains fixed.

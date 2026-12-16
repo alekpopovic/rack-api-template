@@ -3,15 +3,28 @@
 class ProcessBatchJob < ApplicationJob
   sidekiq_options queue: "low", retry: 3
 
+  def workflow_limit(pool, backlog)
+    busy = pool.respond_to?(:allocated) ? pool.allocated.size : 0
+    free = [pool.max_size - busy, 0].max
+    capacity = [RackApi.settings.workflow_parallelism, free].min
+    return 0 if capacity.zero?
+
+    [capacity - (backlog / 2), 1].max
+  end
+
   def perform
     return unless RackApi.settings.jobs_enabled
 
     db = RackApi::Database.pool
     schedule(db)
     if defined?(RackApi::WorkflowRun) && db.table_exists?(:workflow_runs)
-      runs = db[:workflow_runs].where(paused: false, finished: false).order(:updated_at).limit(20)
-      runs.select(:tenant, :id, :updated_at).each do |run|
-        WorkflowTickJob.perform_async(run[:tenant], run[:id], run[:updated_at].iso8601(6))
+      require "sidekiq/api"
+      limit = workflow_limit(db.pool, Sidekiq::Queue.new("low").size)
+      if limit.positive?
+        runs = db[:workflow_runs].where(paused: false, finished: false).order(:updated_at).limit(limit)
+        runs.select(:tenant, :id, :updated_at).all.each do |run|
+          WorkflowTickJob.perform_async(run[:tenant], run[:id], run[:updated_at].iso8601(6))
+        end
       end
     end
     parents = db[:batch_jobs].where(state: BatchRepository::ACTIVE).select(:id)
