@@ -72,6 +72,7 @@ async function save(){
       <label class="mt-4 block">Import JSON<input type="file" accept=".json" @change="upload"></label>
       <p role="alert">{{error}}</p>
       <p class="mt-5">Unzip the archive and run <code>bin/initialize-profile</code> in its root. Private keys are generated locally.</p>
+      <details><summary>Create a private GitHub repository</summary><p>Unzip and initialize the project. Sign in locally with <code>gh auth login</code>. Create a new Git repository, review files and make one commit. Preview with <code>bin/create-repository</code>, then run <code>bin/create-repository --apply</code> to publish.</p></details>
     </section>
   </form>
   <Designer />

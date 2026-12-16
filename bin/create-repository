@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ -f bin/profile.json && -f .template-revision ]] || { echo "Run inside an extracted builder project"; exit 2; }
+name=$(ruby -rjson -e 'name=JSON.parse(File.read("bin/profile.json")).fetch(1); abort unless /\A[a-z][a-z0-9-]{0,47}\z/.match?(name); print name')
+echo "Create a private GitHub repository named $name from the reviewed local commit."
+[[ ${1:-} == --apply ]] || exit 0
+[[ $(git rev-parse --show-toplevel) == "$PWD" && $(git rev-list --count HEAD) == 1 && -z $(git remote) ]] || { echo "Expected a new project with one initial commit and no remotes"; exit 1; }
+if git ls-tree -r --name-only HEAD | grep -E '(^|/)(\.env($|\.)|.*\.(key|pem)$|tmp/)' | grep -vE '(\.env\.example$|/\.keep$)'; then echo "Review private files"; exit 1; fi
+gh auth status >/dev/null 2>&1 || { echo "Sign in locally with gh auth login"; exit 1; }
+gh repo create "$name" --private --source=. --remote=origin --push
