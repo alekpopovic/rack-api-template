@@ -54,6 +54,20 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "shares records across API versions and protects v2" do
+      post path, JSON.generate(record)
+      check(201)
+      get "/api/v2/records/item"
+      check(200)
+      expect(last_response["X-API-Version"]).to(eq("2"))
+      expect(last_response["Sunset"]).to(be_nil)
+      get "/api/v2/records?limit=0"
+      check(422)
+      header "Api-Key", nil
+      get "/api/v2/records"
+      check(401)
+    end
+
     it "satisfies the inventory client contract against the real provider" do
       contract = JSON.parse(File.read("spec/consumers/inventory.json"))
       post contract.fetch("path"), JSON.generate(contract.fetch("request"))

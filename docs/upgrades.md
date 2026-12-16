@@ -42,3 +42,7 @@ Use `bin/module versions` for code versions and pin compatible dependency ranges
 Generated applications record `.template-revision`. Fetch a reviewed template ref locally, then preview with `bin/upgrade-template REF`. Use `--apply` to stage both the merge and updated revision. Conflicts are reported from a temporary Git index. Review skipped slim paths separately.
 
 For the full Pages archive, run `ruby bin/archive-guides` in a complete template Git checkout after building guides. Browse `/guide/` under the site root to compare operations, download schemas and open the matching historical README.
+
+### Version 2 record API
+
+Switch record URLs from `/api/v1/records` to `/api/v2/records`. Both serve the same tenant data and use the same permissions and concurrency tokens. Finish pending idempotent retries on their original URL. Only v1 advertises the configured V1_DEPRECATION and V1_SUNSET dates. Other resources retain their current paths.

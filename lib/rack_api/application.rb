@@ -24,7 +24,7 @@ module RackApi
               allow do
                 origins(*settings.cors_origins)
                 resource("*", headers: ["Content-Type", "Api-Key", "X-Request-ID", "Idempotency-Key", "Authorization", "If-Match", "If-None-Match", "Prefer", "Accept-Language"],
-                  expose: ["X-Request-ID", "Retry-After", "Idempotency-Replayed", "ETag", "Deprecation", "Sunset", "X-Postgres-Status"], methods: [:get, :post, :put, :patch, :delete, :options, :head])
+                  expose: ["X-API-Version", "X-Request-ID", "Retry-After", "Idempotency-Replayed", "ETag", "Deprecation", "Sunset", "X-Postgres-Status"], methods: [:get, :post, :put, :patch, :delete, :options, :head])
               end
             end
             use(Middleware::ErrorHandler)

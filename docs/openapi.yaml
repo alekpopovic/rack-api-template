@@ -1180,6 +1180,661 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DeleteBatch'
+  "/api/v2/records":
+    get:
+      summary: List records by insertion ID
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      - in: query
+        name: sort
+        required: false
+        schema:
+          enum:
+          - asc
+          - desc
+      - in: query
+        name: external_id
+        required: false
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      - in: query
+        name: gt
+        schema:
+          type: integer
+      - in: query
+        name: lt
+        schema:
+          type: integer
+      - in: query
+        name: in
+        schema:
+          type: string
+      - in: query
+        name: fields
+        schema:
+          type: string
+      - in: query
+        name: include
+        schema:
+          type: string
+      - in: query
+        name: search
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordList"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+    post:
+      summary: Create a record
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordResult"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/NewRecord"
+  "/api/v2/records/{id}":
+    get:
+      summary: Read a record
+      parameters:
+      - name: If-None-Match
+        in: header
+        schema:
+          type: string
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      responses:
+        '304':
+          description: Unchanged version
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordResult"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+    put:
+      summary: Replace the payload
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordResult"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '428':
+          "$ref": "#/components/responses/Error428"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReplaceRecord"
+    patch:
+      summary: Merge top-level payload fields
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordResult"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '428':
+          "$ref": "#/components/responses/Error428"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ReplaceRecord"
+    delete:
+      summary: Soft delete a record
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '204':
+          description: Success
+          headers:
+            ETag:
+              description: Version for restore or permanent deletion
+              schema:
+                type: string
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '428':
+          "$ref": "#/components/responses/Error428"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+  "/api/v2/records/bulk/create":
+    post:
+      summary: Create records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordBatch"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateBatch"
+  "/api/v2/records/bulk/update":
+    post:
+      summary: Replace records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordBatch"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateBatch"
+  "/api/v2/records/{id}/restore":
+    post:
+      summary: Restore a soft-deleted record using its deletion ETag
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordResult"
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Quoted lock version
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '428':
+          "$ref": "#/components/responses/Error428"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+  "/api/v2/records/{id}/purge":
+    delete:
+      summary: Purge a soft-deleted record using its deletion ETag
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{1,128}$"
+      - in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[1-9][0-9]{0,9}"$
+      responses:
+        '204':
+          description: Success
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '412':
+          "$ref": "#/components/responses/Error412"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '428':
+          "$ref": "#/components/responses/Error428"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+  "/api/v2/records/bulk/upsert":
+    post:
+      summary: Upsert records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordBatch"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateBatch"
+  "/api/v2/records/bulk/delete":
+    post:
+      summary: Delete records atomically
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RecordBatch"
+        '400':
+          "$ref": "#/components/responses/Error400"
+        '401':
+          "$ref": "#/components/responses/Error401"
+        '403':
+          "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
+        '409':
+          "$ref": "#/components/responses/Error409"
+        '413':
+          "$ref": "#/components/responses/Error413"
+        '415':
+          "$ref": "#/components/responses/Error415"
+        '422':
+          "$ref": "#/components/responses/Error422"
+        '429':
+          "$ref": "#/components/responses/Error429"
+        '500':
+          "$ref": "#/components/responses/Error500"
+        '503':
+          "$ref": "#/components/responses/Error503"
+        '504':
+          "$ref": "#/components/responses/Error504"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DeleteBatch"
 components:
   securitySchemes:
     ApiKey:
