@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Alert"
+  short_description: "Define and test Prometheus alert rules"

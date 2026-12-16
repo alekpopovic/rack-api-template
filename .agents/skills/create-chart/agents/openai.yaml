@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Chart"
+  short_description: "Add an ECharts visualization to the admin UI"

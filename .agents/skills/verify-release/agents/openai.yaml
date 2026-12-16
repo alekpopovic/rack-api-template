@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Release"
+  short_description: "Verify release artifacts and CI evidence"

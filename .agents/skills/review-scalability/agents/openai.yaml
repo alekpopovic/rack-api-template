@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Scalability"
+  short_description: "Assess throughput and capacity constraints"

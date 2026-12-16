@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create SSO"
+  short_description: "Configure and test OIDC single sign-on"

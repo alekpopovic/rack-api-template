@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create CLI Command"
+  short_description: "Extend the rack-api-template CLI"

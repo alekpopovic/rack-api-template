@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Kubernetes"
+  short_description: "Extend the Kubernetes deployment chart"

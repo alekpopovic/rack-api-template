@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Permission"
+  short_description: "Add a scoped API or dashboard permission"
