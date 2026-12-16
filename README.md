@@ -491,3 +491,7 @@ Use bin/plugin pack NAME VERSION PATH [MODULE ...] with an external RSA PLUGIN_S
 Run bundle exec bin/sandbox for a loopback OpenAPI mock on port 4570. Try bundle exec bin/sandbox --simulate GET /health/live. Synthetic examples approximate response shapes without validation, storage or authentication. RATE_LIMIT_SUBJECT limits verified OIDC users within a tenant per minute. RATE_LIMIT_TIERS maps plan names to per-tenant requests per minute. Zero disables a limit. Existing V1_DEPRECATION and V1_SUNSET apply to versioned routes. Review contract changes with make breaking BASE_REF=REF.
 
 With ai installed and admin writes enabled, Alerts streams aggregate diagnostic explanations. AI_EXTRA_MODELS is a comma-separated allowlist in addition to AI_MODEL. Responses stay in the current tab until navigation. No raw log text, tenant identifiers or user prompts are forwarded.
+
+### Infrastructure monitoring
+
+Append -f ops/observability.yaml after ops/compose.yaml in a Linux stack using API port 3000. Prometheus checks liveness and readiness, infrastructure metrics and disk pressure. Alertmanager groups alerts locally. Configure a receiver separately for delivery. Pyroscope accepts profiles on port 4040 inside the network. Configure an application profiler before expecting data. Node Exporter and cAdvisor have read-only host mounts. Use only on dedicated trusted hosts.

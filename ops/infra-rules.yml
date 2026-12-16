@@ -1,0 +1,14 @@
+groups:
+  - name: infra
+    rules:
+      - alert: ApiProbeDown
+        expr: probe_success{job="api-probes"} == 0
+        for: 1m
+        labels: {severity: critical}
+      - alert: DiskPressure
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes < 0.1
+        for: 5m
+        labels: {severity: warning}
+      - alert: ExporterDown
+        expr: up{job="infrastructure"} == 0
+        for: 2m

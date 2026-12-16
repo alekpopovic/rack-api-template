@@ -1,0 +1,30 @@
+services:
+  prometheus:
+    volumes:
+      - ./ops/extended-prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/infra-rules.yml:/etc/prometheus/infra-rules.yml:ro
+  grafana:
+    volumes:
+      - ./ops/profiles.yml:/etc/grafana/provisioning/datasources/profiles.yml:ro
+      - ./ops/infrastructure.json:/var/lib/grafana/dashboards/infrastructure.json:ro
+  pyroscope:
+    image: grafana/pyroscope:1.13.0
+    mem_limit: 768m
+    volumes: ["profiles:/data"]
+  alerts:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/config.yml"]
+    volumes: ["./ops/alertmanager.yml:/etc/alertmanager/config.yml:ro"]
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+  node:
+    image: prom/node-exporter:v1.9.1
+    command: ["--path.rootfs=/host"]
+    volumes: ["/:/host:ro,rslave"]
+    read_only: true
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    volumes: ["/sys:/sys:ro", "/var/lib/docker:/var/lib/docker:ro", "/:/rootfs:ro"]
+    read_only: true
+volumes:
+  profiles:
