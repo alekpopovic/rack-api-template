@@ -5,6 +5,54 @@ require "fileutils"
 require "optparse"
 require "securerandom"
 require "openssl"
+commands = {
+  "add" => %w[bin/module install], "remove" => %w[bin/module disable],
+  "upgrade" => %w[bin/upgrade-template], "doctor" => %w[bundle exec bin/doctor],
+  "audit" => %w[make audit], "benchmark" => %w[make benchmark], "deploy" => %w[bin/deploy],
+  "dashboard" => %w[make dashboard], "backup" => %w[bin/recovery backup],
+  "restore" => %w[bundle exec bin/db restore], "plugin" => %w[bin/plugin],
+}
+if ARGV.first == "completion"
+  puts "complete -W '#{(commands.keys + %w[new menu completion]).join(" ")}' rack-api-template"
+  exit
+end
+if ARGV.first == "menu"
+  puts (commands.keys + ["new"]).join(" | ")
+  print "Choose command and arguments > "
+  ARGV.replace($stdin.gets.to_s.split)
+end
+if commands.key?(ARGV.first)
+  require "shellwords"
+  command = ARGV.shift
+  abort "Run from a generated project root" unless File.file?("bin/module") && File.file?("Gemfile")
+  preview = ARGV.delete("--dry-run")
+  apply = ARGV.delete("--apply")
+  args = commands.fetch(command).dup
+  case command
+  when "add", "remove"
+    abort "Supply a module name" unless ARGV.size == 1 && ARGV.first.match?(/\A[a-z][a-z0-9_]*\z/)
+    if preview
+      exec("bin/module", "dependencies", ARGV.first)
+    end
+    args.concat(ARGV)
+  when "upgrade"
+    abort "Supply old and new refs" unless ARGV.size == 2
+    args.concat(ARGV)
+    args << "--apply" if apply
+  when "plugin"
+    args.concat(ARGV)
+    args << "--apply" if apply
+  else
+    abort "Unexpected arguments" unless ARGV.empty?
+    preview ||= !apply if %w[deploy restore].include?(command)
+  end
+  if preview
+    puts args.shelljoin
+    exit
+  end
+  warn "Running #{command}..."
+  exec(*args)
+end
 options = {}
 presets = {
   "minimal" => [],

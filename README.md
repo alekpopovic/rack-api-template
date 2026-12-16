@@ -477,3 +477,7 @@ The operations dashboard offers browser print to PDF, a typed Excel XML export o
 ### Local web generator
 
 Run bin/project-builder with Python 3.11+ from the checkout. Open http://127.0.0.1:4567 and select a preset, extra modules and deployment preference. The archive retains MIT attribution. Unzip and run bin/initialize-profile in its root to generate credentials locally. The target is recorded in LOCAL_SETUP.md and provisioning remains manual.
+
+### Project commands
+
+From a generated project root use rack-api-template menu or pass add NAME, remove NAME, doctor, audit, dashboard, benchmark, backup, restore, deploy, or upgrade OLD NEW. Preview with --dry-run. Deploy and restore require --apply and the underlying tool's environment settings. Restore uses bin/db with a plain database dump. Verify encrypted backups with bin/recovery verify. For Bash use `eval "$(rack-api-template completion)"`.
