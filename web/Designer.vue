@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {readDDL} from './ddl'
 import {readApi} from './import'
 import {computed,ref,watch} from 'vue'
 import {VueFlow} from '@vue-flow/core'
@@ -29,17 +30,17 @@ function change(action:()=>void){
  const previous=tables(p.schema)
  try{action();p.schema=tables(p.schema);error.value=''}catch{p.schema=previous;error.value='Use unique snake_case names and remove dependent fields first.'}
 }
-async function loadApi(event:Event){
+async function loadApi(event:Event,sql=false){
  const file=(event.target as HTMLInputElement).files?.[0]
  if(!file)return
  try{
   if(file.size>1048576)throw Error()
-  const {schema,notes}=readApi(await file.text())
+  const {schema,notes}=(sql?readDDL:readApi)(await file.text())
   if(!p.schema.length||confirm('Replace the current design?')){
    p.schema=schema
-   error.value=notes.length?'Skipped unsupported entries: '+notes.join(', '):''
+   error.value=notes.length?'Review import notes: '+notes.join(', '):''
   }
- }catch{error.value='Use OpenAPI 3 object schemas with unique names and acyclic local references (up to 1 MiB).'}
+ }catch{error.value=sql?'Use simple CREATE TABLE statements with inline references, NOT NULL or UNIQUE. Review unsupported syntax.':'Use OpenAPI 3 object schemas with unique names and acyclic local references (up to 1 MiB).'}
 }
 function connect({source,target}:{source:string,target:string}){
  if(source===target)return
@@ -54,7 +55,8 @@ function connect({source,target}:{source:string,target:string}){
 <h2>Database designer</h2>
 <button :disabled="!undo.length" @click="travel(undo,redo)">Undo</button>
 <button :disabled="!redo.length" @click="travel(redo,undo)">Redo</button>
-<label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi"></label>
+<label>Import SQL DDL<input type="file" accept=".sql" @change="loadApi($event,true)"></label>
+<label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi($event)"></label>
 <p>Imports scalar properties and local references as required CRUD fields. Review names and constraints before generating. Custom operations are not imported.</p>
 <p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
 <label>Connection<select v-model="relation"><option>many-to-one</option><option>one-to-one</option><option>many-to-many</option></select></label>

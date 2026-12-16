@@ -8,7 +8,7 @@ export function tables(input:unknown):Table[]{
  return input.map(t=>{
   if(types.includes(t?.name)||!valid(t?.name)||names.has(t.name)||!Array.isArray(t.fields)||t.fields.length>32)throw Error('Invalid or duplicate table')
   const keys=new Set<string>()
-  const fields=t.fields.map((f:Field)=>{
+  const fields:Field[]=t.fields.map((f:Field)=>{
    if(!valid(f?.name)||keys.has(f.name)||typeof f.index!=='boolean'||(!types.includes(f.type)&&!names.has(f.type)))throw Error('Invalid field or relation')
    keys.add(f.name)
    const field:Field={name:f.name,type:f.type,index:f.index}
