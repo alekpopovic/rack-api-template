@@ -1,0 +1,34 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "time"
+
+abort "Usage: bin/readiness [--json] [--strict]" unless (ARGV - %w[--json --strict]).empty?
+
+def passed?(command)
+  system(RbConfig.ruby, command, out: File::NULL, err: File::NULL) == true
+end
+
+def restored?
+  stamp = File.foreach("tmp/recovery.log").reduce { |_, line| line }
+  (0...86_400).cover?(Time.now - Time.iso8601(stamp.to_s.strip))
+rescue SystemCallError, ArgumentError
+  false
+end
+
+checks = [
+  ["production", ENV["RACK_ENV"] == "production", "Run with the target production environment"],
+  ["boot", passed?("bin/check"), "Inspect application boot and module settings"],
+  ["services", passed?("bin/doctor"), "Check HTTP configuration, Redis and configured PostgreSQL"],
+  ["migrations", passed?("bin/check-migrations"), "Review migration order and rollback definitions"],
+  ["restore", restored?, "Run bin/recovery verify against a backup within the last 24 hours"],
+].map { |name, ok, action| { name:, ok:, action: ok ? nil : action } }
+score = checks.count { |check| check[:ok] } * 100 / checks.size
+if ARGV.include?("--json")
+  puts JSON.generate(score:, checks:)
+else
+  puts "Readiness #{score}/100"
+  checks.each { |check| puts "#{check[:name]}  #{check[:action] || 'OK'}" }
+end
+exit(1) if ARGV.include?("--strict") && score < 100

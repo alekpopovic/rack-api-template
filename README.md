@@ -549,3 +549,7 @@ Run `bin/housekeeping` for a preview. On Linux, `bin/schedule-housekeeping --ena
 ### Upgrade rehearsal
 
 With the full Git history and installed gems, run `bin/check-upgrade` to generate a minimal app from baseline `860ec48`, preview and apply the upgrade to HEAD and verify local settings, boot and API requests. Pass another trusted ancestor as the first argument to exercise its generator in a temporary directory.
+
+### Production readiness
+
+`make readiness` awards 20 points each for production mode, application boot, live service checks via `bin/doctor`, migration file checks and a successful restore in the last 24 hours recorded in `tmp/recovery.log`. Run `bin/readiness --json --strict` in the target environment to require 100 points. It connects to configured services. Check applied migration versions and deployment health separately.
