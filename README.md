@@ -521,3 +521,7 @@ Send `Accept-Language: sr-Latn` for Serbian API error messages. Error codes, fie
 `WORKFLOW_PARALLELISM` caps workflow ticks enqueued per scheduler pass (1–100, default Sidekiq concurrency up to 20). Dispatch shrinks with the low queue backlog and available DB connections. The worker thread pool remains fixed.
 
 Run `SOAK_DURATION=30m make test-soak` or select 30m, 2h or 4h in the Endurance workflow. Compare time-stamped memory and CPU samples from `tmp/endurance/resources.jsonl` with k6 latency, throughput and error thresholds in `summary.json`.
+
+### Release performance
+
+On Linux, run `bundle exec bin/performance-report "$(git rev-parse --short HEAD)"` to generate measurements and an HTML comparison in `tmp/performance`. Tagged releases attach their JSON sample and charts for up to 30 versions with measurements. CPU time and RSS describe the process. Throughput measures sequential in-process requests.

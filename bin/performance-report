@@ -1,0 +1,36 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "fileutils"
+require "cgi"
+require "open3"
+
+tag = ARGV.fetch(0)
+abort "Specify a version or commit" unless tag.match?(/\A(?:v\d+\.\d+\.\d+|[a-f0-9]{7,40})\z/)
+root = "tmp/performance"
+FileUtils.mkdir_p(root)
+raw, status = Open3.capture2(RbConfig.ruby, "bin/benchmark")
+abort "Benchmark failed" unless status.success?
+sample = JSON.parse(raw)
+metrics = { "p95_ms" => "p95 latency (ms)", "cpu_ms" => "CPU time (ms)", "rss_kib" => "Resident memory (KiB)", "requests_per_second" => "Requests per second" }
+sample["revision"] = tag
+File.write("#{root}/#{tag}.json", JSON.pretty_generate(sample))
+history = Dir["#{root}/*.json"].filter_map do |file|
+  row = JSON.parse(File.read(file))
+  next unless row["revision"] == File.basename(file, ".json") && metrics.keys.all? { |key| row[key].is_a?(Numeric) && row[key] >= 0 }
+
+  row
+end.sort_by { |row| row.fetch("revision").delete_prefix("v").split(".").map(&:to_i) }.last(30)
+File.open("#{root}/performance.html", "w") do |page|
+  page.puts '<!doctype html><meta charset="utf-8"><title>Rack API benchmark</title><style>body{font:16px system-ui;margin:auto;max-width:55rem;padding:2rem}meter{width:55%;margin:0 2em}label{display:block;margin:.5rem}</style>'
+  page.puts "<h1>Rack API benchmark</h1><p>Sequential Rack requests in one Ruby process. Compare matching sample counts and YJIT settings. Hosted runners can vary.</p>"
+  metrics.each do |key, title|
+    page.puts "<h2>#{title}</h2>"
+    max = [history.map { |data| data.fetch(key) }.max, 0.001].max
+    history.each do |data|
+      value = data.fetch(key).round(3)
+      page.puts %(<label>#{CGI.escapeHTML(data.fetch("revision"))} · #{Integer(data.fetch("requests"))} requests · YJIT #{!!data["yjit"]}<br><meter min="0" max="#{max}" value="#{value}"></meter>#{value}</label>)
+    end
+  end
+end

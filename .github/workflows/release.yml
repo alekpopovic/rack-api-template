@@ -11,13 +11,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          bundler-cache: true
+      - name: Compare with previous release measurements
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tmp/performance
+          gh release list --exclude-drafts --exclude-pre-releases --limit 29 --json tagName --jq '.[].tagName' > tmp/releases
+          while read -r tag; do
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$tag.json"; then
+              gh release download "$tag" --pattern "$tag.json" --dir tmp/performance
+            fi
+          done <tmp/releases
+          bundle exec bin/performance-report "$GITHUB_REF_NAME"
       - name: Publish notes for a verified version tag
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "tmp/performance/$GITHUB_REF_NAME.json" tmp/performance/performance.html
   publish:
     if: vars.PUBLISH_GEM == 'true'
     needs: release

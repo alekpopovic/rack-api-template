@@ -27,12 +27,15 @@ end
 mode = ENV.fetch("PROFILE", "cpu").to_sym
 abort "Select cpu or object" unless [:cpu, :object].include?(mode)
 before = GC.stat(:total_allocated_objects)
+cpu_start = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
 StackProf.run(mode: mode, raw: true, out: File.join(RackApi::ROOT, "tmp/profile-#{mode}.dump")) do
   count.times { samples << elapsed(&request) * 1000 }
 end
+cpu_ms = (Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - cpu_start) * 1000
 allocated = GC.stat(:total_allocated_objects) - before
 samples.sort!
-result = {requests: count, yjit: RubyVM::YJIT.enabled?, allocations_per_request: allocated.fdiv(count),
+rss = File.file?("/proc/self/status") ? File.read("/proc/self/status")[/^VmRSS:\s+(\d+)/, 1].to_i : nil
+result = {cpu_ms: cpu_ms.round(3), rss_kib: rss, requests_per_second: (1000 * count / samples.sum).round(1), requests: count, yjit: RubyVM::YJIT.enabled?, allocations_per_request: allocated.fdiv(count),
           json_us: json * 1_000_000 / count}
 [50, 95, 99].each { |p| result["p#{p}_ms"] = samples[(count * p / 100.0).ceil - 1].round(3) }
 puts JSON.pretty_generate(result)
