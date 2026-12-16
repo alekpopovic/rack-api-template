@@ -33,7 +33,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <a href="/admin/<%= item %>" <%= 'aria-current="page"' if item==page %>><%= item.capitalize %></a>
 <% end %></nav></header>
 <main><div class="row"><h1><%= page.capitalize %></h1><button id="print">PDF</button><button id="sheet">Excel</button><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
-<form action="/admin/search"><input aria-label="Search" id="lookup" name="q" placeholder="Tenant or ID  /" maxlength="128"><button>Search</button></form>
+<form action="/admin/search"><input aria-label="Search" id="lookup" name="q" placeholder="Client, ID or setting · Ctrl+K" maxlength="128"><button>Search</button></form>
 <% if page=="overview" && rows.first.key?(:recent) %>
 <% stats=rows.first %>
 <div class="row sub"><span><%= escape.call(stats[:application]) %> / <%= escape.call(stats[:environment]) %></span><span>● PostgreSQL connected · <%= stats[:writes] ? "Write access" : "Read only" %></span></div>

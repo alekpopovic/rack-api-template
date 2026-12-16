@@ -195,6 +195,23 @@ module RackApi
       case page
       when "overview"
         return [overview(filters["minutes"])]
+      when "search"
+        term = filters["q"]
+        return [] unless term.is_a?(String) && term.match?(/\A[\w-]{1,128}\z/)
+
+        rows = []
+        Modules.new.catalog.each do |name, spec|
+          rows << { resource: "module", tenant: nil, reference: name } if name.include?(term.downcase)
+          (spec.fetch("settings").keys + spec.fetch("credentials")).each do |key|
+            rows << { resource: "setting", tenant: name, reference: key } if key.include?(term.upcase)
+          end
+        end
+        (@settings.configured_clients | @settings.plans.keys).each do |client|
+          rows << { resource: "client", tenant: client, reference: client } if client.include?(term)
+        end
+        return rows.take(50) unless @settings.database_enabled?
+
+        return rows.take(50) + Database.with_connection { |db| records(db, page, filters) }
       when "backups"
         history = File.join(ROOT, "tmp/dr.jsonl")
         if File.file?(history)
@@ -251,9 +268,10 @@ module RackApi
         db[:operator_activity].where(Sequel[:seen] > Time.now - @settings.admin_idle).reverse(:seen).select(:actor, :role, :seen).limit(100).all
       when "search"
         term = filters["q"]
-        return [] unless term.is_a?(String) && term.match?(/\A[\w-]{1,128}\z/)
-
-        { batch_jobs: :id, managed_keys: :id, audit_entries: :request_id, records: :external_id }.flat_map do |table, key|
+        events = db[:outbox_events].where(id: term).select_map(:id).map do |id|
+          { resource: "event", tenant: nil, reference: id }
+        end
+        events + { batch_jobs: :id, managed_keys: :id, audit_entries: :request_id, records: :external_id }.flat_map do |table, key|
           db[table].where(Sequel.|({ key => term }, tenant_id: term)).select(:tenant_id, key).limit(20).all.map do |row|
             { resource: table, tenant: row[:tenant_id], reference: row[key] }
           end
