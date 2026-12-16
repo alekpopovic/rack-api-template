@@ -36,7 +36,9 @@ module V1
         end
         item
       end
-      render_collection(data, pagination: { limit: options[:limit], next_cursor: cursor })
+      pagination = { limit: options[:limit], next_cursor: cursor }
+      pagination[:facets] = @repository.facets if options[:facet]
+      render_collection(data, pagination: pagination)
     end
 
     def show

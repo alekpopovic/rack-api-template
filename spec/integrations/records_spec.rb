@@ -54,6 +54,19 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       end
     end
 
+    it "groups filtered tenant records before pagination" do
+      2.times { |i| post path, JSON.generate(external_id: "r#{i}", payload: { category: "a", status: "open" }) }
+      get "/api/v2/records?category=a&facet=status&limit=1&sort=desc"
+      check(200)
+      expect(json_body.dig("meta", "facets")).to(eq([{ "value" => "open", "count" => 2 }]))
+      get "#{path}?facet=private"
+      check(422)
+      header "Api-Key", "other" * 8
+      get "#{path}?facet=category"
+      check(200)
+      expect(json_body.dig("meta", "facets")).to(eq([]))
+    end
+
     it "shares records across API versions and protects v2" do
       post path, JSON.generate(record)
       check(201)

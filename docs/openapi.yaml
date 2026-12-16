@@ -336,6 +336,9 @@ paths:
     get:
       summary: List records by insertion ID
       parameters:
+      - {in: query, name: facet, schema: {type: string, enum: [status, category]}}
+      - {in: query, name: status, schema: {type: string, maxLength: 64}}
+      - {in: query, name: category, schema: {type: string, maxLength: 64}}
       - in: query
         name: limit
         required: false
@@ -1184,6 +1187,9 @@ paths:
     get:
       summary: List records by insertion ID
       parameters:
+      - {in: query, name: facet, schema: {type: string, enum: [status, category]}}
+      - {in: query, name: status, schema: {type: string, maxLength: 64}}
+      - {in: query, name: category, schema: {type: string, maxLength: 64}}
       - in: query
         name: limit
         required: false
@@ -2173,6 +2179,14 @@ components:
             limit:
               type: integer
               minimum: 1
+            facets:
+              type: array
+              maxItems: 25
+              items:
+                type: object
+                properties:
+                  value: {type: string}
+                  count: {type: integer}
             next_cursor:
               type:
               - 'null'

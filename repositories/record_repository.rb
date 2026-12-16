@@ -20,6 +20,8 @@ class RecordRepository
     @db.transaction(&block)
   end
 
+  attr_reader :facets
+
   def list(limit:, cursor: nil, sort: "asc", q: nil, external_id: nil, gt: nil, lt: nil, search: nil, **filters)
     rows = @rows
     rows = rows.where(external_id: external_id) if external_id
@@ -32,6 +34,16 @@ class RecordRepository
     if q
       pattern = "%#{rows.escape_like(q)}%"
       rows = rows.where(Sequel.ilike(:external_id, pattern) | Sequel.ilike(Sequel.cast(:payload, :text), pattern))
+    end
+    [:category, :status].each do |key|
+      rows = rows.where(Sequel.lit("payload ->> ? = ?", key.to_s, filters[key])) if filters[key]
+    end
+    @facets = nil
+    if (field = filters[:facet])
+      value = Sequel.lit("left(payload ->> ?, 64)", field)
+      @facets = rows.where(Sequel.lit("jsonb_typeof(payload -> ?) = 'string'", field))
+        .select(value.as(:value), Sequel.function(:count, :id).as(:count)).group(:value)
+        .order(Sequel.desc(:count), :value).limit(25).all
     end
     descending = sort == "desc"
     rows = rows.where(descending ? Sequel[:id] < cursor : Sequel[:id] > cursor) if cursor

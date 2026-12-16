@@ -13,6 +13,9 @@ module Records
       optional(:in).filled(:string, max_size?: 2000, format?: /\A[\w-]+(?:,[\w-]+){0,49}\z/)
       optional(:fields).filled(:string, format?: /\A(?:external_id|payload|lock_version|created_at|updated_at|deleted_at)(?:,(?:external_id|payload|lock_version|created_at|updated_at|deleted_at)){0,5}\z/)
       optional(:include).filled(:string, format?: /\A[a-z][a-z0-9_]{0,39}_id\z/)
+      optional(:facet).filled(:string, included_in?: %w[status category])
+      optional(:status).filled(:string, max_size?: 64)
+      optional(:category).filled(:string, max_size?: 64)
       optional(:search).filled(:string, max_size?: 100)
       optional(:q).filled(:string, max_size?: 100)
     end
