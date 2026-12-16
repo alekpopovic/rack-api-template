@@ -23,6 +23,13 @@ parser = OptionParser.new do |opts|
   opts.on("--preset NAME", presets.keys) { |value| preset = value }
   features.each { |flag| opts.on("--#{flag}") { options[flag] = true } }
 end
+profile = File.join(__dir__, "profile.json")
+initializing = File.basename(__FILE__) == "initialize-profile" && File.file?(profile)
+if initializing
+  require "json"
+  abort "Run in a fresh project root" unless Dir.pwd == File.expand_path("..", __dir__) && !File.exist?(".env")
+  ARGV.replace(JSON.parse(File.read(profile)))
+end
 parser.parse!
 presets.fetch(preset).each { |feature| options[feature] = true } if preset
 command, name = ARGV
@@ -37,23 +44,25 @@ if command == "new" && !name && ARGV.size == 1
   end
 end
 abort parser.to_s unless command == "new" && ARGV.size <= 2 && name&.match?(/\A[a-z][a-z0-9-]{0,47}\z/)
-abort "Destination exists" if File.exist?(name)
-root = File.expand_path("..", __dir__)
-spec = Gem.loaded_specs["rack-api-template"]
-files = if spec
-  Dir.glob("**/*", File::FNM_DOTMATCH, base: root).select { |file| File.file?(File.join(root, file)) }
-else
-  IO.popen(["git", "-C", root, "ls-files", "-z"], &:read).split("\0")
-end
-Dir.mkdir(name)
-files.each do |file|
-  next if file.start_with?("cli/", ".agents/", ".codex/", ".github/", ".kamal/") || file == "AGENTS.md"
+unless initializing
+  abort "Destination exists" if File.exist?(name)
+  root = File.expand_path("..", __dir__)
+  spec = Gem.loaded_specs["rack-api-template"]
+  files = if spec
+    Dir.glob("**/*", File::FNM_DOTMATCH, base: root).select { |file| File.file?(File.join(root, file)) }
+  else
+    IO.popen(["git", "-C", root, "ls-files", "-z"], &:read).split("\0")
+  end
+  Dir.mkdir(name)
+  files.each do |file|
+    next if file.start_with?("cli/", ".agents/", ".codex/", ".github/", ".kamal/") || file == "AGENTS.md"
 
-  dest = File.join(name, file)
-  FileUtils.mkdir_p(File.dirname(dest))
-  FileUtils.cp(File.join(root, file), dest, preserve: true)
+    dest = File.join(name, file)
+    FileUtils.mkdir_p(File.dirname(dest))
+    FileUtils.cp(File.join(root, file), dest, preserve: true)
+  end
 end
-Dir.chdir(name) do
+Dir.chdir(initializing ? "." : name) do
   system(RbConfig.ruby, "bin/setup", "--env-only", exception: true)
   options["auth"] = true if options["portal"]
   options["postgres"] = true if options["portal"] || options["search"]
@@ -97,6 +106,7 @@ Dir.chdir(name) do
   end
   File.write(".env", contents)
   start = full ? "make platform" : options["docker"] ? (db ? "make up-db" : "make up") : "make setup && docker compose up -d redis && make dev"
+  exit if initializing
   File.write("LOCAL_SETUP.md", "# #{name}\n\nRun `bin/module doctor`, configure missing private settings, then run `#{start}`.\n")
   if preset
     File.open("LOCAL_SETUP.md", "a") do |out|

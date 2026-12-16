@@ -473,3 +473,7 @@ Set MEILI_KEY and VECTOR_PASSWORD privately, then layer compose.extensions.yaml 
 RackApi::Notifications.browser accepts a verified per-user subscription lookup. Configure PUSH_HOSTS with trusted provider names, VAPID_KEY_FILE with a private PEM path and VAPID_SUBJECT with the sender contact URI. Install uv on the sender. For rotating credentials, reuse Runtime::Vault and construct the provider client from the reader on each send. Vault remains responsible for issuing secrets.
 
 The operations dashboard offers browser print to PDF, a typed Excel XML export of loaded table rows, a live audit projection on System and an installable manifest. The service worker uses network-only navigation. Serve over HTTPS or localhost.
+
+### Local web generator
+
+Run bin/project-builder with Python 3.11+ from the checkout. Open http://127.0.0.1:4567 and select a preset, extra modules and deployment preference. The archive retains MIT attribution. Unzip and run bin/initialize-profile in its root to generate credentials locally. The target is recorded in LOCAL_SETUP.md and provisioning remains manual.
