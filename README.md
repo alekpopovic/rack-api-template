@@ -555,3 +555,5 @@ With the full Git history and installed gems, run `bin/check-upgrade` to generat
 `make readiness` awards 20 points each for production mode, application boot, live service checks via `bin/doctor`, migration file checks and a successful restore in the last 24 hours recorded in `tmp/recovery.log`. Run `bin/readiness --json --strict` in the target environment to require 100 points. It connects to configured services. Check applied migration versions and deployment health separately.
 
 Use `GET /api/v2/records?facet=status` or `facet=category` for up to 25 counts in `meta.facets` before pagination. Both versions accept status and category filters. V1 retains its original pagination fields.
+
+When free space falls below 16 GiB, preview shared local BuildKit cache maintenance with `bin/disk-budget`. Explicit `--apply` targets 4 GB of cache with a 2 GB reserve, skipping active and recently used entries (24 hours). It never prunes volumes, containers or tagged images. The scheduled project cleanup does not invoke it.

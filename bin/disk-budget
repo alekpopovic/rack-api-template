@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case ${1:---preview} in --preview|--apply) ;; *) exit 2;; esac
+free=$(df -Pk . | awk 'END {print $4}')
+echo "$((free / 1024)) MiB available. Target 16 GiB."
+if (( free >= 16*1024*1024 )); then exit; fi
+[[ $(docker context show) == default && -z ${DOCKER_HOST:-} ]] || { echo 'Local default Docker context required'; exit 1; }
+echo 'Local default builder shared cache, unused for 24h or longer. Reserve 2 GB.'
+if [[ ${1:-} == --apply ]]; then
+  docker buildx prune --builder default --filter until=24h --max-used-space 4gb --reserved-space 2gb --force
+  df -h .
+else
+  docker buildx du --builder default --filter until=24h --format json | ruby -rjson -e 'puts "#{STDIN.count} cache entries older than 24 hours"'
+fi
