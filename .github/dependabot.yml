@@ -1,14 +1,26 @@
 version: 2
 updates:
   - package-ecosystem: bundler
+    groups:
+      bundler-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
     directory: /
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
+    groups:
+      github-actions-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
     directory: /
     schedule:
       interval: weekly
   - package-ecosystem: docker
+    groups:
+      docker-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
     directory: /
     schedule:
       interval: weekly

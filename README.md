@@ -415,3 +415,6 @@ Use bin/generate module NAME to install a known module or scaffold a new manifes
 ### Extended QA
 Use make test-flaky (REPEATS controls seeded runs), make test-versions for isolated PostgreSQL 16/17 and Redis 7/8, or make memory-soak for a two-hour memory run (MEMORY_SECONDS controls bin/memory-check). POSTGRES_TEST_IMAGE and REDIS_TEST_IMAGE override the disposable test images. Reproduce individual failures using the reported seed. Consumer contracts live in spec/consumers.
 Run UPDATE_VISUAL=1 make test-browser to save a local navigation baseline. Subsequent browser checks compare it with the same Chrome build, font set and viewport. Changes to live metrics are excluded.
+
+### CI scopes
+Documentation-only pull requests skip the Ruby matrix and isolated production tests. Pushes keep the full suite. Extended recovery runs concurrently with application checks. CI compares the API against the immediate base and the latest reachable semantic release tag. Main builds produce an unpublished candidate artifact with revision and suggested release notes. Job summaries estimate Linux runner minutes and include benchmark comparisons. Only promote artifacts from successful runs.

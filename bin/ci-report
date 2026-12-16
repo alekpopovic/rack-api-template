@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "time"
+jobs = JSON.parse(STDIN.read).fetch("jobs")
+puts "### Completed CI jobs", "", "| Job | Duration |", "| --- | ---: |"
+minutes = jobs.sum do |job|
+  next 0 unless job["completed_at"] && job["started_at"]
+
+  seconds = (Time.iso8601(job["completed_at"]) - Time.iso8601(job["started_at"])).ceil
+  puts "| #{job.fetch("name")} | #{seconds}s |"
+  (seconds / 60.0).ceil
+end
+puts "", "Estimated runner minutes across completed Linux jobs **#{minutes}**"

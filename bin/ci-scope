@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=${1:-}
+if [[ ${GITHUB_EVENT_NAME:-} != pull_request || ! $base =~ ^[a-f0-9]{40}$ ]]; then echo full; exit; fi
+paths=$(git diff --name-only "$base"...HEAD)
+if [[ -n $paths ]] && ! grep -Evq '^(docs/[^/]+\.md|[^/]+\.md|\.agents/skills/[^/]+/(SKILL\.md|agents/openai\.yaml))$' <<<"$paths"; then
+  echo docs
+else
+  echo full
+fi
