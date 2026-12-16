@@ -5,6 +5,49 @@ info:
 security:
 - ApiKey: []
 paths:
+  /api/v1/portal:
+    get:
+      summary: Optional developer account get with OIDC identity
+      responses:
+        '200':
+          description: Developer account result
+          content:
+            application/json:
+              schema: {type: object, required: [data, meta], properties: {data: {type: object}, meta: {type: object}}}
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
+    post:
+      summary: Optional developer account post with OIDC identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [register, sandbox, issue, revoke, subscribe, unsubscribe]}
+      responses:
+        '200':
+          description: Developer account result
+          content:
+            application/json:
+              schema: {type: object, required: [data, meta], properties: {data: {type: object}, meta: {type: object}}}
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
   /api/v1/realtime:
     get:
       summary: Issue a short-lived token for the current tenant and subject
