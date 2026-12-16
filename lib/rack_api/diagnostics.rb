@@ -6,6 +6,23 @@ module RackApi
       @db = db
     end
 
+    def structure(table)
+      name = ResourceTables::ALL.find { |id| id.to_s == table }
+      raise ArgumentError unless name
+
+      indexes = @db.indexes(name)
+      references = @db.foreign_key_list(name)
+      @db.schema(name).map do |column, info|
+        {
+          column: column,
+          type: info[:db_type],
+          nullable: info[:allow_null],
+          indexes: indexes.select { |_, index| index[:columns].include?(column) }.keys.join(", "),
+          targets: references.select { |fk| fk[:columns].include?(column) }.map { |fk| fk[:table] }.join(", "),
+        }
+      end
+    end
+
     def tables
       @db.fetch(<<~SQL).all
         SELECT s.relname, s.n_live_tup, pg_total_relation_size(s.relid) AS bytes,

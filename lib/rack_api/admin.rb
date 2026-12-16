@@ -288,7 +288,8 @@ module RackApi
       when "edges"
         db[:job_edges].order(:child).limit(100).all
       when "tables"
-        Diagnostics.new(db).tables
+        diagnostics = Diagnostics.new(db)
+        filters["table"].present? ? diagnostics.structure(filters["table"]) : diagnostics.tables
       when "locks"
         Diagnostics.new(db).locks
       when "indexes"

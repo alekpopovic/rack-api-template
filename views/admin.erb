@@ -68,6 +68,11 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <form id="assistant"><label>Tenant<input name="tenant" required></label><label>Status<input type="number" min="400" max="599" name="status" value="503" required></label>
 <label>Model<select name="model"><% models.each do |model| %><option><%= escape.call(model) %></option><% end %></select></label><button>Explain</button></form>
 <div id="answers" aria-live="polite"></div></section><% end %>
+<% if page=="tables" %>
+<form><label>Database explorer<select name="table"><option value="">Table statistics</option>
+<% RackApi::ResourceTables::ALL.each do |table| %><option><%= escape.call(table.to_s) %></option><% end %>
+</select></label><button>Inspect columns and relations</button></form>
+<% end %>
 <% if page=="modules" %>
 <section><h2>Prepare module configuration</h2>
 <p>Choose modules for the next restart. Dependencies are selected automatically. Review the downloaded file before replacing config/modules.json.</p>
