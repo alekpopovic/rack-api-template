@@ -495,3 +495,5 @@ With ai installed and admin writes enabled, Alerts streams aggregate diagnostic 
 ### Infrastructure monitoring
 
 Append -f ops/observability.yaml after ops/compose.yaml in a Linux stack using API port 3000. Prometheus checks liveness and readiness, infrastructure metrics and disk pressure. Alertmanager groups alerts locally. Configure a receiver separately for delivery. Pyroscope accepts profiles on port 4040 inside the network. Configure an application profiler before expecting data. Node Exporter and cAdvisor have read-only host mounts. Use only on dedicated trusted hosts.
+
+Schedule bin/slo to track incidents, supply DEPLOY_REVISION as a Git SHA and optional MAINTENANCE_FROM and MAINTENANCE_UNTIL ISO timestamps. Subscribe via tmp/status/feed.xml. Publish only tmp/status. Private P1/P2 timelines, metric snapshots and postmortem drafts are in tmp/incidents.

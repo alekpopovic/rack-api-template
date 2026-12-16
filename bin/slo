@@ -5,6 +5,7 @@ require "net/http"
 require "json"
 require "fileutils"
 require "time"
+require_relative "../ops/incident_history"
 origin = URI(ENV.fetch("PROMETHEUS_URL", "http://127.0.0.1:9090"))
 goal = Float(ENV.fetch("SLO_TARGET", "0.999"))
 abort "Invalid SLO" unless goal.between?(0.5, 0.999999)
@@ -31,6 +32,12 @@ elsif query.call("max(ALERTS{alertstate=\"firing\"})").to_f.positive? || budget&
 else
   "Operational"
 end
+if ENV["MAINTENANCE_FROM"].to_s != ""
+  from = Time.iso8601(ENV.fetch("MAINTENANCE_FROM"))
+  finish = Time.iso8601(ENV.fetch("MAINTENANCE_UNTIL"))
+  abort "Invalid maintenance interval" unless finish > from
+  state = "Maintenance" if (from...finish).cover?(Time.now)
+end
 file = "#{root}/history.json"
 history = File.exist?(file) ? JSON.parse(File.read(file)) : []
 now = Time.now.utc.iso8601
@@ -38,13 +45,21 @@ history.unshift("time"=>now,"state"=>state) unless history.first&.fetch("state")
 history = history.take(100)
 File.write(file, JSON.generate(history))
 report = {as_of: now, state:state, target:goal, availability:availability, remaining_budget:budget}
+IncidentHistory.new("tmp/incidents").record(state, now, ENV.fetch("DEPLOY_REVISION","unknown"), report)
+entries = history.map do |event|
+  timestamp = Time.iso8601(event.fetch("time")).utc.iso8601
+  label = event.fetch("state")
+  abort "Unknown state" unless %w[Maintenance Operational Degraded Unknown Unavailable].include?(label)
+  "<entry><title>#{label}</title><id>urn:rack:#{timestamp}:#{label}</id><updated>#{timestamp}</updated><content>API #{label}</content></entry>"
+end
+File.write("#{root}/feed.xml", %Q(<feed xmlns="http://www.w3.org/2005/Atom"><title>API status</title><author><name>Operations</name></author><id>urn:rack:status</id><updated>#{now}</updated>#{entries.join}</feed>))
 File.write("#{root}/report.json",JSON.pretty_generate(report))
 html = history.map { |event| "<li>#{event.fetch('time')} · #{event.fetch('state')}</li>" }.join
 File.write("#{root}/index.html.tmp", <<~HTML)
   <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>API status</title><style>body{max-width:50rem;margin:5vh auto;padding:2rem;font:18px/1.7 system-ui;color:#183735}h1{border-bottom:3px solid #399883}</style>
   <h1>API · #{state}</h1><p>Updated #{now}</p><p>30-day successful requests · #{availability ? (100*availability).round(4).to_s+"%" : "No data"}</p>
-  <h2>Incident history</h2><ol>#{html}</ol></html>
+  <a href="feed.xml">Subscribe via Atom</a><h2>Incident history</h2><ol>#{html}</ol></html>
 HTML
 File.rename("#{root}/index.html.tmp","#{root}/index.html")
 puts JSON.generate(report)
