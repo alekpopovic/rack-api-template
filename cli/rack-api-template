@@ -54,18 +54,11 @@ if commands.key?(ARGV.first)
   exec(*args)
 end
 options = {}
-presets = {
-  "minimal" => [],
-  "standard" => %w[postgres sidekiq docker],
-  "saas" => %w[postgres sidekiq auth admin billing portal monitoring docker],
-  "ecommerce" => %w[postgres sidekiq admin storage billing webhooks search docker],
-  "microservice" => %w[postgres monitoring docker],
-  "realtime" => %w[postgres sidekiq realtime notifications docker],
-  "ai" => %w[postgres sidekiq ai monitoring docker],
-  "enterprise" => %w[postgres sidekiq auth admin monitoring runtime portal storage docker],
-}
+require "json"
+registry = JSON.parse(File.read(File.expand_path("../config/generator.json", __dir__)))
+presets = registry.fetch("presets")
 preset = nil
-features = %w[postgres redis sidekiq jwt auth monitoring docker admin storage billing realtime notifications webhooks ai search runtime portal all]
+features = registry.fetch("modules").keys + registry.fetch("flags")
 parser = OptionParser.new do |opts|
   opts.banner = "rack-api-template new [NAME] [OPTIONS]"
   opts.on("--preset NAME", presets.keys) { |value| preset = value }
@@ -115,12 +108,10 @@ Dir.chdir(initializing ? "." : name) do
   options["auth"] = true if options["portal"]
   options["postgres"] = true if options["portal"] || options["search"]
   full = !!options["all"]
-  modules = options.keys & %w[auth monitoring admin storage billing realtime notifications webhooks ai search runtime portal]
-  modules << "database" if options["postgres"]
+  modules = registry.fetch("modules").values_at(*options.keys).compact
   db = full || !!options["postgres"] || !!options["billing"] || !!options["webhooks"] || !!options["sidekiq"]
   jobs = full || !!options["sidekiq"]
   jwt = full || !!options["jwt"] || !!options["auth"]
-  modules << "jobs" if options["sidekiq"]
   modules.each { |id| system(RbConfig.ruby, "bin/module", "install", id, exception: true) }
   overrides = { APP_NAME: name, COMPOSE_PROJECT_NAME: name, LOCAL_MODE: full ? "platform" : db ? "up-db" : "up",
     LOCAL_WORKER: jobs, JOBS_ENABLED: db && jobs, RECORDS_ENABLED: db, JWT_ENABLED: jwt,

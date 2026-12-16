@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import html
+import json
 import io
 import os
 import re
@@ -11,8 +12,9 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 ROOT = Path(__file__).resolve().parent.parent
-PRESETS = "minimal standard ecommerce saas ai realtime microservice enterprise".split()
-FEATURES = "postgres redis sidekiq auth admin storage billing monitoring docker realtime notifications webhooks ai search runtime portal".split()
+REGISTRY = json.loads((ROOT / "config/generator.json").read_text())
+PRESETS = sorted(REGISTRY["presets"], key=lambda key: key != "minimal")
+FEATURES = list(REGISTRY["modules"]) + REGISTRY["flags"]
 OPTIONS = dict(preset=PRESETS, ruby=[(ROOT / ".ruby-version").read_text().strip(), "4.0.9"],
                deployment=["compose", "kubernetes", "aws", "hetzner", "digitalocean"],
                ci=["none", "github"], license=["MIT", "MIT + NOTICE"])

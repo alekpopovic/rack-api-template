@@ -24,7 +24,13 @@ abort "Missing translations" unless modules.keys.sort == names.keys.sort
   folder = sr ? "#{root}/sr" : root
   FileUtils.cp("docs/guide/#{lang}.md", "#{folder}/index.md")
   lines = ["# #{sr ? 'Moduli' : 'Modules'}", ""]
+  registry = JSON.parse(File.read("config/generator.json"))
+  registry.fetch("presets").each do |key, flags|
+    lines << "- `#{key}` · #{flags.join(", ")}"
+  end
+  lines << ""
   modules.each do |id, spec|
+    lines << "" << "`--#{registry.fetch("modules").key(id)}`"
     lines << "## #{id}" << "" << names.fetch(id).fetch(sr ? 1 : 0) << ""
     lines << "`bin/module install #{id}`" << ""
     lines << "**#{sr ? 'Zavisnosti' : 'Dependencies'}** · #{spec.fetch("requires").join(", ").then { |s| s.empty? ? "—" : s }}" << ""

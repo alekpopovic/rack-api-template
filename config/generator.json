@@ -1,0 +1,83 @@
+{
+  "presets": {
+    "standard": [
+      "postgres",
+      "sidekiq",
+      "docker"
+    ],
+    "saas": [
+      "postgres",
+      "sidekiq",
+      "auth",
+      "admin",
+      "billing",
+      "portal",
+      "monitoring",
+      "docker"
+    ],
+    "ecommerce": [
+      "postgres",
+      "sidekiq",
+      "admin",
+      "storage",
+      "billing",
+      "webhooks",
+      "search",
+      "docker"
+    ],
+    "microservice": [
+      "postgres",
+      "monitoring",
+      "docker"
+    ],
+    "realtime": [
+      "postgres",
+      "sidekiq",
+      "realtime",
+      "notifications",
+      "docker"
+    ],
+    "ai": [
+      "postgres",
+      "sidekiq",
+      "ai",
+      "monitoring",
+      "docker"
+    ],
+    "enterprise": [
+      "postgres",
+      "sidekiq",
+      "auth",
+      "admin",
+      "monitoring",
+      "runtime",
+      "portal",
+      "storage",
+      "docker"
+    ],
+    "minimal": []
+  },
+  "modules": {
+    "admin": "admin",
+    "ai": "ai",
+    "auth": "auth",
+    "billing": "billing",
+    "monitoring": "monitoring",
+    "notifications": "notifications",
+    "portal": "portal",
+    "protocols": "protocols",
+    "realtime": "realtime",
+    "runtime": "runtime",
+    "search": "search",
+    "storage": "storage",
+    "webhooks": "webhooks",
+    "postgres": "database",
+    "sidekiq": "jobs"
+  },
+  "flags": [
+    "redis",
+    "jwt",
+    "docker",
+    "all"
+  ]
+}
