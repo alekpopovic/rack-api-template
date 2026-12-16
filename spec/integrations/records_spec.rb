@@ -119,6 +119,22 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(db[:batch_jobs].where(state: "cancelled").count).to(eq(2))
     end
 
+    it "claims each workflow revision once across parallel ticks" do
+      require_relative "../../modules/jobs/boot"
+      Sequel::Migrator.run(db, "modules/jobs/migrations", table: :module_jobs_schema)
+      allow(RackApi).to(receive(:settings).and_return(settings))
+      allow(settings).to(receive(:jobs_enabled).and_return(true))
+      allow(RackApi::Database).to(receive(:pool).and_return(db))
+      id = RackApi::WorkflowRun.new(db, "demo").start("version: 1\nnodes: {ship: {items: [one]}}")
+      revision = db[:workflow_runs].get(:updated_at).iso8601(6)
+      threads = Array.new(2) { Thread.new { WorkflowTickJob.new.perform("demo", id, revision) } }
+      threads.each(&:value)
+      expect(db[:batch_jobs].count).to(eq(1))
+      finished = db[:workflow_runs].get(:updated_at)
+      WorkflowTickJob.new.perform("demo", id, revision)
+      expect(db[:workflow_runs].get(:updated_at)).to(eq(finished))
+    end
+
     it "persists workflow signals and prevents duplicate dispatch after restart" do
       require_relative "../../modules/jobs/boot"
       Sequel::Migrator.run(db, "modules/jobs/migrations", table: :module_jobs_schema)
