@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$PWD
+old=$(git rev-parse --verify --end-of-options "${1:-860ec4845bd9f6f3c06d0d407b5a08d172e55f5c}^{commit}")
+new=$(git rev-parse HEAD)
+git merge-base --is-ancestor "$old" "$new"
+bundle_path=$(ruby -rbundler -e 'path = Bundler.settings[:path]; puts File.expand_path(path) if path')
+if [[ -n $bundle_path ]]; then export BUNDLE_PATH="$bundle_path"; fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+git clone -q --shared --no-checkout "$root" "$work/source"
+cd "$work"
+git -C source checkout -q --detach "$old"
+source/cli/rack-api-template new rehearsal --preset minimal
+cd rehearsal
+test "$(cat .template-revision)" = "$old"
+git init -q
+git check-ignore -q .env
+sha256sum .env >../checksum
+echo custom >config/local.txt
+git add .
+git -c user.name=Rehearsal -c user.email=test@example.invalid commit -qm 'Generated app'
+git fetch -q "$root" "$new"
+bin/upgrade-template "$new"
+git diff --exit-code --quiet HEAD
+bin/upgrade-template "$new" --apply
+test "$(cat .template-revision)" = "$new"
+grep -qx custom config/local.txt
+sha256sum --check ../checksum
+bundle exec bin/check
+bundle exec rspec spec/api_spec.rb

@@ -170,6 +170,8 @@ jobs:
         run: bundle exec bin/memory-check
       - name: Build the template gem and clients
         run: make package generate-client && bin/check-package && bin/check-presets && bin/test-upgrade
+      - name: Upgrade a generated project from the baseline
+        run: bin/check-upgrade
       - name: Verify signed plugin lifecycle and web generator
         run: bash spec/plugin.sh && bash spec/builder.sh && bash spec/create-repository.sh && bash spec/design.sh
       - name: Test optional services

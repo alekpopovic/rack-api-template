@@ -545,3 +545,7 @@ Enable ai and integrations with Redis. Set `AI_PROVIDER` to openai, ollama (Open
 ### Local disk maintenance
 
 Run `bin/housekeeping` for a preview. On Linux, `bin/schedule-housekeeping --enable` installs a copy for the current user at 05:15 local time. Repeat after script updates or use `--disable` to stop it. The job removes expired project exports after seven days and SDK, cache and endurance ZIP, log and resources.jsonl files after fourteen days, compresses rotated logs and warns in the system journal at 80% disk usage. It leaves Docker volumes alone.
+
+### Upgrade rehearsal
+
+With the full Git history and installed gems, run `bin/check-upgrade` to generate a minimal app from baseline `860ec48`, preview and apply the upgrade to HEAD and verify local settings, boot and API requests. Pass another trusted ancestor as the first argument to exercise its generator in a temporary directory.
