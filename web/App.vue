@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Sandbox from "./Sandbox.vue"
 import Library from "./Library.vue"
 import Preview from "./Preview.vue"
 import Designer from "./Designer.vue"
@@ -77,6 +78,7 @@ async function save(){
     </section>
   </form>
   <Designer />
+  <Sandbox />
   <Library />
 </main>
 </template>
