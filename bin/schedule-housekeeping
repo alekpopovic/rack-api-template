@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $PWD =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 2
+units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+id=rack-api-clean-$(printf %s "$PWD" | sha256sum | cut -c1-12)
+case ${1:-} in
+  --disable) systemctl --user disable --now "$id.timer"; exit ;;
+  --enable) ;;
+  *) echo "Usage: bin/schedule-housekeeping --enable|--disable"; exit 2 ;;
+esac
+mkdir -p "$units"
+install -m 700 bin/housekeeping "$units/$id.sh"
+cat >"$units/$id.service" <<UNIT
+[Service]
+Type=oneshot
+Environment=HOUSEKEEPING_ROOT=$PWD
+ExecStart="$units/$id.sh" --apply
+NoNewPrivileges=yes
+UNIT
+cat >"$units/$id.timer" <<UNIT
+[Timer]
+OnCalendar=*-*-* 05:15:00
+Persistent=false
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now "$id.timer"

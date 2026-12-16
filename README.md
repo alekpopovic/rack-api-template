@@ -541,3 +541,7 @@ Run `bin/generate-sdks` with Java 17+, curl, sha256sum, zip and unzip to generat
 ### Optional CLI assistant
 
 Enable ai and integrations with Redis. Set `AI_PROVIDER` to openai, ollama (OpenAI-compatible) or anthropic for CLI completions. Set a matching `AI_BASE_URL` ending in /v1/, AI_KEY, AI_MODEL and AI_DAILY_BUDGET. Use HTTPS for hosted inference. The dashboard stream and embeddings require a compatible OpenAI endpoint. Run `echo "Online bookstore" | bundle exec bin/assist demo project >tmp/bookstore.json` and review the profile before importing it into the browser builder. Only send approved non-sensitive descriptions.
+
+### Local disk maintenance
+
+Run `bin/housekeeping` for a preview. On Linux, `bin/schedule-housekeeping --enable` installs a copy for the current user at 05:15 local time. Repeat after script updates or use `--disable` to stop it. The job removes expired project exports after seven days and SDK, cache and endurance ZIP, log and resources.jsonl files after fourteen days, compresses rotated logs and warns in the system journal at 80% disk usage. It leaves Docker volumes alone.

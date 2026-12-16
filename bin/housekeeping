@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${HOUSEKEEPING_ROOT:-$(dirname "$0")/..}"
+[[ ! -L tmp && ! -L log ]] || exit 1
 case ${1:---preview} in --preview|--apply) ;; *) exit 2;; esac
 usage=$(df -Pk . | awk 'END {print $5+0}')
 level=ok
@@ -17,3 +18,14 @@ while IFS= read -r -d '' file; do
   echo "Compress $file"
   if [[ ${1:-} == --apply ]]; then gzip -- "$file"; fi
 done
+for dir in tmp/sdk tmp/project-cache tmp/endurance; do
+  [[ -d $dir && ! -L $dir ]] || continue
+  find "$dir" -maxdepth 1 -type f \( -name '*.zip' -o -name '*.log' -o -name 'resources.jsonl' \) -mtime +14 -print0 |
+  while IFS= read -r -d '' file; do
+    echo "Expired $file"
+    if [[ ${1:-} == --apply ]]; then unlink "$file"; fi
+  done
+done
+if [[ $level != ok && ${1:-} == --apply ]]; then
+  logger -p user.warning -t rack-api "Disk $usage% ($level) at $PWD"
+fi
