@@ -18,11 +18,11 @@ module RackApi
         Cache.new(@tenant, key, version: version).invalidate
       end
 
-      def enabled?(feature)
+      def enabled?(feature, segments: [])
         flags = RackApi.settings.plan(@tenant)&.flags
         return flags[feature.to_s] if flags&.key?(feature.to_s)
         if defined?(Runtime) && Modules.new.enabled.include?("runtime")
-          variant = Runtime.new(@tenant).variant(feature, @tenant)
+          variant = Runtime.new(@tenant).variant(feature, @tenant, segments: segments)
           return variant == "B" if variant
         end
 

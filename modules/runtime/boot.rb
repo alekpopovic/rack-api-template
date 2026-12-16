@@ -17,6 +17,22 @@ module RackApi
     def publish(values)
       raise ArgumentError unless values.is_a?(Hash) && values.size <= 100
       values.each do |name, value|
+        if name.match?(/\Aflag_\w{1,50}\z/) && value.is_a?(Hash)
+          raise ArgumentError unless (value.keys - %w[percent segments starts ends]).empty?
+          raise ArgumentError unless value["percent"].is_a?(Integer) && (0..100).cover?(value["percent"])
+
+          segments = value.fetch("segments", [])
+          raise ArgumentError unless segments.is_a?(Array) && segments.length <= 100 && segments.all? { |s| s.is_a?(String) && s.match?(/\A[\w-]{1,64}\z/) }
+
+          first, last = %w[starts ends].map do |key|
+            next unless value.key?(key)
+            raise ArgumentError unless value[key].is_a?(String) && value[key].match?(/(?:Z|[+-]\d\d:\d\d)\z/)
+
+            Time.iso8601(value[key])
+          end
+          raise ArgumentError if first && last && first >= last
+          next
+        end
         range = name == "cache_ttl" ? 0..86_400 : 0..100
         raise ArgumentError unless name.match?(/\A(cache_ttl|flag_\w{1,50})\z/) && value.is_a?(Integer) && range.cover?(value)
       end
@@ -42,10 +58,19 @@ module RackApi
       value ? JSON.parse(value).fetch("values") : {}
     end
 
-    def variant(feature, subject)
+    def variant(feature, subject, segments: [], now: Time.now)
       percent = current["flag_#{feature}"]
       return if percent.nil?
 
+      if percent.is_a?(Hash)
+        return "A" if percent["starts"] && now < Time.iso8601(percent["starts"])
+        return "A" if percent["ends"] && now >= Time.iso8601(percent["ends"])
+
+        targets = percent.fetch("segments", [])
+        return "A" if targets.any? && (segments & targets).empty?
+
+        percent = percent.fetch("percent")
+      end
       bucket = Digest::SHA256.hexdigest(JSON.generate([@tenant, feature, subject])).hex % 100
       bucket < percent ? "B" : "A"
     end

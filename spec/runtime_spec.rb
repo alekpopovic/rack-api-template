@@ -17,6 +17,12 @@ RSpec.describe(RackApi::Runtime) do
     end)
     runtime = described_class.new("tenant", store: store)
     expect { runtime.publish("flag_beta" => 101) }.to(raise_error(ArgumentError))
+    rule = { "percent" => 100, "segments" => ["pro"], "starts" => "2026-01-01T00:00:00Z", "ends" => "2026-02-01T00:00:00Z" }
+    expect { runtime.publish("flag_beta" => rule.merge("percent" => 120)) }.to(raise_error(ArgumentError))
+    runtime.publish("flag_beta" => rule)
+    expect(runtime.variant("beta", "user", segments: ["pro"], now: Time.utc(2026, 1, 1))).to(eq("B"))
+    expect(runtime.variant("beta", "user", now: Time.utc(2026, 1, 1))).to(eq("A"))
+    expect(runtime.variant("beta", "user", segments: ["pro"], now: Time.utc(2026, 2, 1))).to(eq("A"))
     runtime.publish("flag_beta" => 100)
     runtime.publish("flag_beta" => 0)
     expect(runtime.diff(1)).to(eq("flag_beta" => [100, 0]))
