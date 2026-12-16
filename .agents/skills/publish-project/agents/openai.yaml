@@ -1,0 +1,3 @@
+interface:
+  display_name: "Publish Project"
+  short_description: "Prepare a generated project for GitHub"

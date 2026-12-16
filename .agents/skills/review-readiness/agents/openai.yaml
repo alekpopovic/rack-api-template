@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Readiness"
+  short_description: "Interpret a production readiness score"

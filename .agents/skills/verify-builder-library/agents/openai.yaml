@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Builder Library"
+  short_description: "Exercise local browser project storage"

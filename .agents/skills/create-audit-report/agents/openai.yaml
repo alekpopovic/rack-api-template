@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Audit Report"
+  short_description: "Schedule a tenant audit export and chart"

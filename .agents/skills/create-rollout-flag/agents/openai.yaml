@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Rollout Flag"
+  short_description: "Target a stable feature rollout window"

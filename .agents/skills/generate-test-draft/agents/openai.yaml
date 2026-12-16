@@ -1,0 +1,3 @@
+interface:
+  display_name: "Generate Test Draft"
+  short_description: "Draft RSpec cases from contract coverage"

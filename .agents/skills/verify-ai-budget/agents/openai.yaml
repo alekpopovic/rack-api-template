@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Ai Budget"
+  short_description: "Check tenant limits for AI assistance"

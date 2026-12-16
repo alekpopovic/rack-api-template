@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create API Version"
+  short_description: "Introduce a version alongside existing routes"

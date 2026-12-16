@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Database Explorer"
+  short_description: "Inspect admin database metadata exposure"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Import Openapi"
+  short_description: "Import resource models into the builder"
