@@ -428,3 +428,7 @@ Run `make disk-usage cleanup-preview resource-report` for the local platform. Th
 Run `bin/admin-assets` on the local host to build Tailwind utilities and serve Apache ECharts from tmp/console. The console falls back to canvas without these assets. Ctrl+K focuses tenant search. Filter and page the returned rows locally. SR / EN stores navigation language for 30 days per operator in Redis. Alerts refreshes a restricted audit projection. Modules shows the dependency state and command to apply after review. The standalone manifest never caches authenticated pages offline.
 
 The optional search module uses MEILI_URL and MEILI_KEY for tenant identifier indexes. See [search](modules/search/README.md).
+
+### Cache operations
+
+Use `RackApi::Cache.warm(tenant, keys, ttl: :auto, tags: ["catalog"]) { |key| load_item(key) }`. Automatic TTL spreads expirations over 45–75 seconds. Nil results retain at most five seconds by default. Invalidate after commit with `RackApi::Cache.invalidate_tag(tenant, "catalog")`. Construct a fresh cache per lookup. The Cache page samples 256 hashed identifiers per process and highlights repeated misses.

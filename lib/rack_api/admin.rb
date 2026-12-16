@@ -198,7 +198,7 @@ module RackApi
         hits = stats["keyspace_hits"].to_i
         total = hits + stats["keyspace_misses"].to_i
         return [Cache::COUNTS.transform_values(&:value).merge(stats.slice("used_memory_human", "connected_clients"),
-          hit_percent: total.positive? && (100.0 * hits / total).round(2))]
+          local_entries: Cache::LOCAL.size, inefficient: Cache.inefficient, hit_percent: total.positive? && (100.0 * hits / total).round(2))]
       when "clients"
         ids = @settings.configured_clients
         ids |= Database.with_connection { |db| db[:managed_keys].distinct.select_map(:tenant_id) } if @settings.managed_keys
