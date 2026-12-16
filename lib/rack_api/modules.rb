@@ -11,11 +11,28 @@ module RackApi
         [File.basename(File.dirname(path)), JSON.parse(File.read(path))]
       end
       @enabled = File.file?(@path) ? JSON.parse(File.read(@path)) : []
-      @enabled = @enabled.flat_map { |name| resolve(name) }.uniq
+      @enabled = plan(@enabled)
+    end
+
+    def plan(names)
+      selected = names.flat_map { |name| resolve(name) }.uniq
+      settings = {}
+      selected.each do |name|
+        spec = catalog.fetch(name)
+        conflicts = spec.fetch("conflicts", []) & selected
+        raise ArgumentError, "#{name} conflicts with #{conflicts.join(", ")}" unless conflicts.empty?
+
+        spec.fetch("settings").each do |key, value|
+          raise ArgumentError, "Conflicting setting #{key}" if settings.key?(key) && settings[key] != value
+
+          settings[key] = value
+        end
+      end
+      selected
     end
 
     def resolve(name, chain = [])
-      raise ArgumentError, "Invalid module dependency" if chain.include?(name) || !catalog.key?(name)
+      raise ArgumentError, "Invalid module dependency #{(chain + [name]).join(" -> ")}" if chain.include?(name) || !catalog.key?(name)
 
       raise ArgumentError unless /\A[a-z][a-z0-9_]*\z/.match?(name)
       catalog[name].fetch("versions", {}).each do |dep, constraint|
@@ -33,7 +50,7 @@ module RackApi
     def change(name, install:)
       names = resolve(name)
       if install
-        enabled.replace(enabled | names)
+        enabled.replace(plan(enabled | names))
       else
         raise ArgumentError, "Disable dependent modules first" if (enabled - [name]).any? { |id| resolve(id).include?(name) }
 

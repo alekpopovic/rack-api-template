@@ -9,8 +9,10 @@ case command
 when "install", "disable"
   modules.change(name, install: command == "install")
   puts "Restart the API and workers to load config/modules.json"
+when "plan"
+  puts JSON.generate(modules.plan(modules.enabled + ARGV.drop(1)))
 when "validate"
-  modules.catalog.each_key { |id| modules.resolve(id) }
+  modules.catalog.each_key { |id| modules.plan([id]) }
   puts "Module dependencies valid"
 when "export"
   puts JSON.pretty_generate(modules.catalog.slice(*modules.enabled))
@@ -37,6 +39,7 @@ when "upgrade", "vendor"
     abort "Links are unsupported" if Dir.glob("#{source}/**/*", File::FNM_DOTMATCH).any? { |path| File.symlink?(path) }
     modules.catalog[name] = JSON.parse(File.read("#{source}/module.json"))
     modules.catalog.each_key { |id| modules.resolve(id) }
+    modules.plan(modules.enabled)
     backup = "#{stage}/previous"
     File.rename(target, backup) if File.directory?(target)
     begin

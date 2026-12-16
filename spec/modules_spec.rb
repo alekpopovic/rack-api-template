@@ -4,6 +4,15 @@ require "tmpdir"
 require "fileutils"
 
 RSpec.describe(RackApi::Modules) do
+  it "detects transitive conflicts before changing the enabled set" do
+    registry = described_class.new
+    expect(registry.plan(["jobs", "database"])).to(eq(["database", "jobs"]))
+    registry.catalog["database"]["conflicts"] = ["admin"]
+    expect { registry.plan(["admin", "jobs"]) }.to(raise_error(ArgumentError, /conflicts/))
+    registry.catalog["jobs"]["settings"]["RECORDS_ENABLED"] = "false"
+    expect { registry.plan(["jobs"]) }.to(raise_error(ArgumentError, /RECORDS_ENABLED/))
+  end
+
   it "rejects incompatible and cyclic dependencies" do
     registry = described_class.new
     registry.catalog["billing"]["versions"] = { "database" => ">= 2" }
