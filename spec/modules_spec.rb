@@ -4,6 +4,16 @@ require "tmpdir"
 require "fileutils"
 
 RSpec.describe(RackApi::Modules) do
+  it "rejects incompatible and cyclic dependencies" do
+    registry = described_class.new
+    registry.catalog["billing"]["versions"] = { "database" => ">= 2" }
+    expect { registry.resolve("billing") }.to(raise_error(ArgumentError))
+    registry.catalog["database"]["version"] = "2"
+    expect(registry.resolve("billing")).to(eq(["database", "billing"]))
+    registry.catalog["database"]["requires"] = ["billing"]
+    expect { registry.resolve("billing") }.to(raise_error(ArgumentError))
+  end
+
   it "installs dependencies, preserves settings and protects active dependencies" do
     Dir.mktmpdir do |root|
       FileUtils.cp_r("modules", root)

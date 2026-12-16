@@ -5,18 +5,29 @@ module RackApi
     attr_reader :catalog, :enabled
 
     def initialize(root = File.expand_path("../..", __dir__))
+      @root = root
       @path = File.join(root, "config/modules.json")
       @catalog = Dir[File.join(root, "modules/*/module.json")].to_h do |path|
         [File.basename(File.dirname(path)), JSON.parse(File.read(path))]
       end
       @enabled = File.file?(@path) ? JSON.parse(File.read(@path)) : []
-      @enabled.each { |name| resolve(name) }
+      @enabled = @enabled.flat_map { |name| resolve(name) }.uniq
     end
 
     def resolve(name, chain = [])
       raise ArgumentError, "Invalid module dependency" if chain.include?(name) || !catalog.key?(name)
 
+      raise ArgumentError unless /\A[a-z][a-z0-9_]*\z/.match?(name)
+      catalog[name].fetch("versions", {}).each do |dep, constraint|
+        raise ArgumentError unless catalog[name].fetch("requires").include?(dep)
+        version = Gem::Version.new(catalog.fetch(dep).fetch("version", "1.0.0"))
+        raise ArgumentError, "Incompatible #{dep}" unless Gem::Requirement.new(constraint).satisfied_by?(version)
+      end
       catalog[name].fetch("requires").flat_map { |dep| resolve(dep, chain + [name]) }.push(name).uniq
+    end
+
+    def files(pattern)
+      enabled.flat_map { |id| Dir[File.join(@root, "modules", id, pattern)].sort }
     end
 
     def change(name, install:)

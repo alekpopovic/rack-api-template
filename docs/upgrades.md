@@ -32,3 +32,7 @@ Keep optional adapters in the integrations group. Use config/plugins for trusted
 ## Local exercises
 
 Run make platform, make platform-check and make generate-client. Use make platform-token to renew the private headers. Run ruby examples/inventory.rb to change a product stock level. Run ruby examples/subscription.rb to change a subscription with a version check. Run python3 -B -m examples.jobs for asynchronous job progress. Use the integration bundle with examples/object_store.rb to verify a private S3 object round trip in a disposable bucket.
+
+## Versioned modules
+
+Use `bin/module vendor NAME HTTPS_URL FULL_SHA` for a reviewed standalone repository with module.json at its root. Use `upgrade` with the same arguments for a clean tracked module. Back up ignored files outside the module first. Review as executable Ruby before `install NAME`. Declare version and versions (dependency name to RubyGems requirement). Run `bin/module validate`, `dependencies NAME`, `export` and `doctor`. For extra gems run `bin/module bundle`, export BUNDLE_GEMFILE=Gemfile.modules and bundle install locally. Refresh the generated file after changes. The stock image uses the core lockfile. Enabled routes.rb runs before fallback, migrations/ has an independent forward-only schema table on bin/db migrate, and bin/module test runs enabled spec trees. Disabling preserves data.

@@ -30,5 +30,6 @@ scope "/api" do
     # Generated routes
   end
 end
+RackApi::Modules.new.files("routes.rb").each { |file| instance_eval(File.read(file), file) }
 root to: "application#not_found"
 match "*unmatched", to: "application#not_found", via: :all

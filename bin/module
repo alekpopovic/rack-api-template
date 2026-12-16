@@ -9,6 +9,43 @@ case command
 when "install", "disable"
   modules.change(name, install: command == "install")
   puts "Restart the API and workers to load config/modules.json"
+when "validate"
+  modules.catalog.each_key { |id| modules.resolve(id) }
+  puts "Module dependencies valid"
+when "export"
+  puts JSON.pretty_generate(modules.catalog.slice(*modules.enabled))
+when "dependencies"
+  puts modules.resolve(name)
+when "bundle"
+  File.write("Gemfile.modules", %Q(eval_gemfile "Gemfile"\n) + modules.files("Gemfile").map { |file| "eval_gemfile #{file.delete_prefix(Dir.pwd + "/").inspect}\n" }.join)
+when "test"
+  specs = modules.files("spec/**/*_spec.rb")
+  exec("bundle", "exec", "rspec", *specs) unless specs.empty?
+when "upgrade", "vendor"
+  require "tmpdir"
+  require "fileutils"
+  url, revision = ARGV.drop(2)
+  abort "Expected NAME HTTPS_URL FULL_SHA" unless name&.match?(/\A[a-z][a-z0-9_]*\z/) && url&.start_with?("https://") && revision&.match?(/\A[a-f0-9]{40}\z/)
+  target = "modules/#{name}"
+  abort "Use upgrade for an existing module" unless File.directory?(target) == (command == "upgrade")
+  abort "Commit local changes first" unless IO.popen(["git", "status", "--porcelain", "--ignored", "--", target], &:read).empty?
+  Dir.mktmpdir(nil, "modules") do |stage|
+    source = "#{stage}/source"
+    system("git", "clone", "--no-checkout", url, source, exception: true)
+    system("git", "-C", source, "checkout", "--detach", revision, exception: true)
+    FileUtils.remove_entry("#{source}/.git")
+    abort "Links are unsupported" if Dir.glob("#{source}/**/*", File::FNM_DOTMATCH).any? { |path| File.symlink?(path) }
+    modules.catalog[name] = JSON.parse(File.read("#{source}/module.json"))
+    modules.catalog.each_key { |id| modules.resolve(id) }
+    backup = "#{stage}/previous"
+    File.rename(target, backup) if File.directory?(target)
+    begin
+      File.rename(source, target)
+    rescue SystemCallError
+      File.rename(backup, target) if File.exist?(backup)
+      raise
+    end
+  end
 when "list"
   modules.catalog.each_key { |id| puts "#{id} #{modules.enabled.include?(id) ? 'enabled' : 'available'}" }
 when "doctor"

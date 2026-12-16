@@ -119,6 +119,12 @@ module RackApi
         key = 4_966_325_471_869_609_408 if schema == "public"
         db.with_advisory_lock(key, wait: true) do
           Sequel::Migrator.run(db, File.join(ROOT, "db/migrations"), **options)
+          unless options.key?(:target)
+            Modules.new.files("migrations").each do |dir|
+              name = File.basename(File.dirname(dir))
+              Sequel::Migrator.run(db, dir, table: :"module_#{name}_schema")
+            end
+          end
         end
       end
 
