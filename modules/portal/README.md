@@ -15,3 +15,7 @@ requests.get(origin + "/api/v1/portal", headers={"Api-Key": key, "Authorization"
 ```js
 await fetch('/api/v1/portal', {headers: {'Api-Key': key, Authorization: 'Bearer '+token}})
 ```
+
+For personal deliveries enable the outbox, migrate portal first and configure a WEBHOOK_SUBSCRIPTIONS entry with the tenant, approved HTTPS URL, signing secret, record event names and the account owner digest returned by GET. Only opted-in matching accounts enqueue new record events. Unsubscribing preserves already queued deliveries. Entries without owner continue to use static routing. Issuing a read-only key also requires the records:read OIDC scope. Download generated SDKs from the static documentation site built by make site.
+
+When documentation is enabled, use /docs/console for the interactive portal and GraphQL playground. Only enable this on a trusted origin. Each feature requires its corresponding module. Use a development tenant and clear the workspace after handling a replacement key.

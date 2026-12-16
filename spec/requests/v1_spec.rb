@@ -23,6 +23,10 @@ RSpec.describe("Versioned API", :http) do
     expect(last_response.status).to(eq(304))
     get "/docs"
     expect(last_response.body).to(include("SwaggerUIBundle"))
+    get "/docs/console"
+    expect(last_response.body).to(include("GraphQL playground"))
+    get "/docs/console.js"
+    expect(last_response.content_type).to(eq("text/javascript"))
   end
 
   it "does not publish docs by default in test or production" do

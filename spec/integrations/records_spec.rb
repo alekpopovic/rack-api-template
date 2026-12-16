@@ -127,6 +127,25 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(stats.explain).not_to(be_empty)
     end
 
+    it "routes only opted-in developer deliveries within the configured tenant" do
+      require "sequel/extensions/migration"
+      Sequel::Migrator.run(db, "modules/portal/migrations", table: :module_portal_schema)
+      owner = Digest::SHA256.hexdigest("account")
+      target = { tenant: "one", owner: owner, events: ["record.created"], url: "https://example.test", secret: SecureRandom.hex }
+      subscriptions = RackApi::Subscriptions.new("WEBHOOK_SUBSCRIPTIONS" => JSON.generate(account: target))
+      publish = -> { RackApi::Events.publish(db, "one", "record.created", {}, subscriptions: subscriptions) }
+      accounts = db[:developer_accounts]
+      accounts.insert(owner: owner, tenant_id: "two", subscription: "records")
+      publish.call
+      expect(db[:outbox_events].count).to(eq(0))
+      accounts.update(tenant_id: "one")
+      publish.call
+      expect(db[:outbox_events].select_map(:destination)).to(eq(["account"]))
+      accounts.update(subscription: nil)
+      publish.call
+      expect(db[:outbox_events].count).to(eq(1))
+    end
+
     it "preserves explicit managed scopes through rotation" do
       store = RackApi::KeyStore.new(db, settings)
       key = store.issue("shop", "admin", scopes: "records:read")

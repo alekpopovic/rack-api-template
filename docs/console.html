@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Developer workspace</title>
+<style>
+body{max-width:52rem;margin:auto;padding:1.5rem;font:16px/1.6 system-ui;color:#193d37;background:#f3f7f6}
+section{background:white;border:1px solid #d0dfda;padding:1.2rem;border-radius:12px;margin:1rem auto}
+input,textarea,button{font:inherit;padding:.5rem;border:1px solid #91aaa4;border-radius:6px;box-sizing:border-box}
+input,textarea{display:block;width:100%}button{margin:.35rem .3rem 0 0;background:#195e51;color:white;cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#195e51}
+</style>
+<main><a href="/docs">API reference</a><h1>Developer workspace</h1>
+<section><label>API key<input type="password" autocomplete="off" id="key"></label>
+<label>OIDC bearer token<input type="password" autocomplete="off" id="identity"></label>
+<p>Credentials stay in this tab. Use a development tenant for sandbox checks.</p><button id="clear">Clear credentials and results</button></section>
+<section><h2>Account and limits</h2>
+<button data-action="sandbox">Test access</button><button data-action="register">Register</button><button data-action="profile">Show usage</button>
+<button data-action="issue">Replace read key</button><button data-action="revoke">Revoke read key</button>
+<button data-action="subscribe">Subscribe to records</button><button data-action="unsubscribe">Unsubscribe</button></section>
+<section><h2>GraphQL playground</h2><textarea id="query" aria-label="GraphQL query" rows="4">{ record(id: "demo") }</textarea><button id="run">Run query</button></section>
+<section><h2>Response</h2><pre id="result" aria-live="polite">Select an action above.</pre></section>
+</main><script src="/docs/console.js"></script></html>

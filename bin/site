@@ -14,20 +14,24 @@ root = "tmp/site"
 FileUtils.mkdir_p(root)
 doc = YAML.safe_load_file("docs/openapi.yaml")
 File.write("#{root}/openapi.json", JSON.generate(doc))
-File.write("#{root}/playground.html", File.read("docs/index.html").gsub("/openapi.json","./openapi.json").sub("validatorUrl: null","validatorUrl: null, supportedSubmitMethods: []"))
+File.write("#{root}/playground.html", File.read("docs/index.html").sub(%r{<a href="/docs/console">.*?</a>}, "").gsub("/openapi.json","./openapi.json").sub("validatorUrl: null","validatorUrl: null, supportedSubmitMethods: []"))
 pages = ["README.md", "ARCHITECTURE.md", "docs/operations.md", "docs/platform.md","docs/upgrades.md","CONTRIBUTING.md","SECURITY.md","CHANGELOG.md"]
-index = pages.to_h { |path| [File.basename(path, ".md"), File.read(path).gsub(/\s+/, " ")] }
+modules = Dir["modules/*/README.md"].sort
+pages.concat(modules)
+slug = ->(path) { path.start_with?("modules/") ? "module-#{path.split("/")[1]}" : File.basename(path, ".md") }
+index = pages.to_h { |path| [slug.call(path), File.read(path).gsub(/\s+/, " ")] }
 File.write("#{root}/search.js", "window.guideIndex = #{JSON.generate(index)};")
 FileUtils.cp("docs/guide.js", root)
-links = pages.map { |path| %(<a href="#{File.basename(path,".md")}.html">#{File.basename(path,".md")}</a>) }.join(" · ")
+links = (pages - modules).map { |path| %(<a href="#{File.basename(path,".md")}.html">#{File.basename(path,".md")}</a>) }.join(" · ")
 pages.each do |path|
-  filename = File.basename(path,".md")
+  filename = slug.call(path)
   content = RDoc::Markdown.parse(File.read(path)).accept(html)
-  pages.each { |doc| content.gsub!(%Q(href="#{doc}"), %Q(href="#{File.basename(doc,".md")}.html")) }
+  pages.each { |doc| content.gsub!(%Q(href="#{doc}"), %Q(href="#{slug.call(doc)}.html")) }
   page = <<~HTML
     <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Rack API · #{filename}</title><style>body{max-width:1100px;margin:2rem auto;padding:1rem;font:16px/1.6 system-ui;color:#123530}a{color:#086853}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     <nav>#{links} · <a href="playground.html">OpenAPI</a> · <a href="clients/rack.postman_collection.json">Postman</a></nav>
+    <p>Download SDKs · <a download href="clients/client.rb">Ruby</a> · <a download href="clients/client.py">Python</a> · <a download href="clients/client.ts">TypeScript</a></p>
     <p><label>Search guides <input type="search" id="search"></label></p>
     <div id="results" aria-live="polite"></div>
     <details><summary>Run the local tutorial</summary>

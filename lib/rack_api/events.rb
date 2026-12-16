@@ -8,7 +8,7 @@ module RackApi
       end
 
       def publish_many(db, tenant, type, items, subscriptions:)
-        targets = subscriptions.matches(tenant, type)
+        targets = subscriptions.matches(tenant, type).select { |target| subscriptions.subscribed?(db, target, tenant, type) }
         rows = items.flat_map do |data|
           event_id = SecureRandom.uuid
           targets.map do |destination|

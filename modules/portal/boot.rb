@@ -27,6 +27,9 @@ module V1
         raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
       end
 
+      if action == "issue" && !Array(env["rack_api.scopes"]).include?("records:read")
+        raise RackApi::Errors::RequestError.new("Forbidden", status: 403, code: "FORBIDDEN")
+      end
       owner = Digest::SHA256.hexdigest(JSON.generate([tenant, subject]))
       return render_success({ sandbox: true, tenant: tenant }) if action == "sandbox"
 
@@ -50,7 +53,7 @@ module V1
           when "subscribe", "unsubscribe"
             scope.update(subscription: action == "subscribe" ? "records" : nil)
           end
-          scope.first.except(:owner).merge(issued: issued, usage: usage, limit: settings.client_limits.fetch(tenant, settings.client_limit))
+          scope.first.merge(issued: issued, usage: usage, limit: settings.client_limits.fetch(tenant, settings.client_limit))
         end
       end
       render_success(result)

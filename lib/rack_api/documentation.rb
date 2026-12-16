@@ -19,6 +19,8 @@ module RackApi
         document["security"] << { "OAuth" => [] }
       end
       @pages = {
+        "/docs/console" => ["text/html; charset=utf-8", File.read(File.join(ROOT, "docs/console.html"))],
+        "/docs/console.js" => ["text/javascript", File.read(File.join(ROOT, "docs/console.js"))],
         "/docs" => ["text/html; charset=utf-8", File.read(File.join(ROOT, "docs/index.html"))],
         "/openapi.json" => ["application/json", JSON.generate(document)],
       }

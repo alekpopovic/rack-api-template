@@ -13,6 +13,9 @@ module RackApi
 
         raise ArgumentError unless [1, 2].include?(target.fetch("version", 1))
 
+        if target.key?("owner")
+          raise ArgumentError unless target["owner"].is_a?(String) && target["owner"].match?(/\A[0-9a-f]{64}\z/)
+        end
         url = URI.parse(target.fetch("url"))
         raise ArgumentError unless url.is_a?(URI::HTTPS) && url.host && !url.userinfo
 
@@ -36,6 +39,14 @@ module RackApi
       @targets.filter_map do |name, target|
         name if target["tenant"] == tenant && target["events"].include?(event)
       end
+    end
+
+    def subscribed?(db, destination, tenant, event)
+      owner = @targets.dig(destination, "owner")
+      return true unless owner
+      return false unless event.start_with?("record.")
+
+      db[:developer_accounts].where(owner: owner, tenant_id: tenant, subscription: "records").any?
     end
 
     def version(destination)
