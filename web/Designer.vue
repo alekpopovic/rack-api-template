@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {readApi} from './import'
 import {computed,ref} from 'vue'
 import {VueFlow} from '@vue-flow/core'
 import {useProfile} from './profile'
@@ -10,6 +11,18 @@ function change(action:()=>void){
  const previous=tables(p.schema)
  try{action();p.schema=tables(p.schema);error.value=''}catch{p.schema=previous;error.value='Use unique snake_case names and remove dependent fields first.'}
 }
+async function loadApi(event:Event){
+ const file=(event.target as HTMLInputElement).files?.[0]
+ if(!file)return
+ try{
+  if(file.size>1048576)throw Error()
+  const {schema,notes}=readApi(await file.text())
+  if(!p.schema.length||confirm('Replace the current design?')){
+   p.schema=schema
+   error.value=notes.length?'Skipped unsupported entries: '+notes.join(', '):''
+  }
+ }catch{error.value='Use OpenAPI 3 object schemas with unique names and acyclic local references (up to 1 MiB).'}
+}
 function connect({source,target}:{source:string,target:string}){
  change(()=>p.schema.find(t=>t.name===source)!.fields.push({name:target+'_id',type:target,index:true}))
 }
@@ -17,6 +30,8 @@ function connect({source,target}:{source:string,target:string}){
 <template>
 <section class="my-5">
 <h2>Database designer</h2>
+<label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi"></label>
+<p>Imports scalar properties and local references as required CRUD fields. Review names and constraints before generating. Custom operations are not imported.</p>
 <p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
 <label>New table<input v-model="name" placeholder="products"></label>
 <button @click="change(()=>p.schema.push({name,fields:[]}));name=''">Add table</button>

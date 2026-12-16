@@ -17,6 +17,8 @@ async function check(){
       return route.fulfill({path:'tmp/site/builder/'+asset})
     })
     await page.goto('http://localhost/builder/')
+    await page.getByLabel('Import OpenAPI 3 schemas').setInputFiles({name:'api.yaml',mimeType:'text/yaml',buffer:Buffer.from('openapi: 3.0.3\ncomponents: {schemas: {Book: {properties: {title: {type: string}}}}}')})
+    await page.getByText('books',{exact:true}).first().waitFor()
     await page.getByLabel('Project name').fill('demo')
     await page.getByLabel('Deployment').selectOption('kubernetes')
     await page.getByLabel('slim',{exact:true}).check()
