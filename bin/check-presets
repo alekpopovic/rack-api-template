@@ -10,6 +10,7 @@ for preset in minimal standard saas ecommerce microservice realtime ai enterpris
     cd "app-$preset"
     ruby bin/module validate
     ruby bin/module export >tmp/enabled.json
+    ruby -rjson -e 'registry=JSON.parse(File.read("config/generator.json")); enabled=JSON.parse(File.read("tmp/enabled.json")); registry.fetch("presets").fetch(ARGV.first).each { |flag| id=registry.fetch("modules")[flag]; abort "Missing #{id}" if id && !enabled.key?(id) }' "$preset"
     grep -q "## .* preset" LOCAL_SETUP.md
     case "$preset" in
       minimal) grep -q '^{}' tmp/enabled.json;;

@@ -292,3 +292,9 @@ builder:
 	npm ci --prefix web --ignore-scripts --no-audit --no-fund
 	npm run --prefix web build
 	bin/builder-assets
+
+.PHONY: check-builder
+check-builder: builder
+	npm install --no-audit --no-fund --ignore-scripts --prefix tmp/browser playwright-core@1.66.0
+	NODE_PATH="$$PWD/tmp/browser/node_modules" node spec/browser/builder.cjs
+	bin/check-presets

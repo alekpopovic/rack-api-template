@@ -115,11 +115,11 @@ Dir.chdir(initializing ? "." : name) do
   jobs = full || !!options["sidekiq"]
   jwt = full || !!options["jwt"] || !!options["auth"]
   modules.each { |id| system(RbConfig.ruby, "bin/module", "install", id, exception: true) }
-  if options["slim"] && !full && !initializing
+  if options["slim"] && !full
     active = JSON.parse(File.exist?("config/modules.json") ? File.read("config/modules.json") : "[]")
-    absent = Dir["modules/*"].map { |path| File.basename(path) } - active
+    absent = registry.fetch("modules").values - active
     absent.each do |id|
-      FileUtils.remove_entry("modules/#{id}")
+      FileUtils.remove_entry("modules/#{id}") if File.directory?("modules/#{id}")
       spec = { "auth" => "realm", "billing" => "revenue", "ai" => "assistant" }.fetch(id, id)
       FileUtils.rm_f("spec/#{spec}_spec.rb")
     end
