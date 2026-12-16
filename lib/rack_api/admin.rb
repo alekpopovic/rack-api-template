@@ -40,7 +40,13 @@ module RackApi
       request = Rack::Request.new(env)
       page = request.path_info.delete_prefix("/").presence || "overview"
       if request.get? && page == "app.webmanifest"
-        return reply(200, name: "Rack Operations", start_url: "/admin/overview", display: "standalone")
+        manifest = { name: "Rack Operations", short_name: "Rack Ops", start_url: "/admin/overview", scope: "/admin/", display: "standalone",
+          icons: [{ src: "/admin/console-icon.svg", type: "image/svg+xml", sizes: "any" }] }
+        return [200, { "content-type" => "application/manifest+json" }, [JSON.generate(manifest)]]
+      end
+      if request.get? && %w[console-worker.js console-icon.svg].include?(page)
+        type = page.end_with?(".js") ? "text/javascript" : "image/svg+xml"
+        return [200, { "content-type" => type }, [File.read(File.join(ROOT, "views", page))]]
       end
       if request.get? && %w[admin.css chart.js].include?(page)
         path = File.join(ROOT, "tmp/console", page)
@@ -106,7 +112,7 @@ module RackApi
       html = @template.result_with_hash(page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
       [200, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",
-        "content-security-policy" => "default-src 'none'; manifest-src 'self'; style-src 'self' 'nonce-#{nonce}'; script-src 'nonce-#{nonce}'; form-action 'self'; connect-src 'self'; frame-ancestors 'none'" }, [html]]
+        "content-security-policy" => "default-src 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'; style-src 'self' 'nonce-#{nonce}'; script-src 'nonce-#{nonce}'; form-action 'self'; connect-src 'self'; frame-ancestors 'none'" }, [html]]
     rescue JSON::ParserError, ArgumentError, KeyError
       reply(422, error: "Invalid parameters")
     end

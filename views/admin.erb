@@ -24,13 +24,15 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 .tiles section{cursor:grab}.tiles section:focus{outline:3px solid #36a58d}
 #notice{color:#b35624;font-weight:600}
 @media(min-width:1050px){nav{position:sticky;top:0;max-height:100vh;overflow:auto;gap:4px}}
+@media print{header,button,form,input,pre[role=status]{display:none}section{overflow:visible}table{white-space:normal;font-size:9pt}body.dark{background:white;color:black}}
+@media(max-width:700px){nav{max-height:145px;overflow:auto}nav small{width:100%}}
 </style></head><body>
 <header><nav><strong>RACK / OPS</strong><% pages.each do |item| %>
 <% group={"overview"=>"Workspace","clients"=>"Access","jobs"=>"Automation","webhooks"=>"Delivery","audit"=>"Operations","database"=>"Infrastructure"}[item] %>
 <% if group %><small><%= group %></small><% end %>
 <a href="/admin/<%= item %>" <%= 'aria-current="page"' if item==page %>><%= item.capitalize %></a>
 <% end %></nav></header>
-<main><div class="row"><h1><%= page.capitalize %></h1><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
+<main><div class="row"><h1><%= page.capitalize %></h1><button id="print">PDF</button><button id="sheet">Excel</button><button id="lang" class="font-semibold tracking-wide">SR / EN</button><button id="theme">Theme</button><button id="refresh">Refresh</button></div>
 <form action="/admin/search"><input aria-label="Search" id="lookup" name="q" placeholder="Tenant or ID  /" maxlength="128"><button>Search</button></form>
 <% if page=="overview" && rows.first.key?(:recent) %>
 <% stats=rows.first %>
@@ -46,6 +48,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <div class="row"><h2>Recent activity</h2><a class="more" href="/admin/audit">View audit log →</a></div>
 <% rows=stats[:recent] %>
 <% end %>
+<% if page=="system" %><section><h2>Live audit</h2><pre id="live"></pre></section><% end %>
 <% if page=="modules" %>
 <section><h2>Prepare module configuration</h2>
 <p>Choose modules for the next restart. Dependencies are selected automatically. Review the downloaded file before replacing config/modules.json.</p>
@@ -188,7 +191,12 @@ for(const form of document.querySelectorAll('form[method=post]')) form.onsubmit=
 const links=[...document.querySelectorAll('nav a')]
 const english=links.map(link=>link.textContent)
 const serbian='Pregled Sesije Pretraga Klijenti Ključevi Poslovi Greške Istorija Rasporedi Webhook Pokušaji Naplata Datoteke Revizija Opcije Baza Tabele Zaključavanja Upiti Indeksi Kopije Veze Keš Sistem Moduli Upozorenja Verzije'.split(' ')
+const words={Workspace:'Radni prostor',Access:'Pristup',Automation:'Automatizacija',Delivery:'Isporuka',Operations:'Operacije',Infrastructure:'Infrastruktura',Actions:'Akcije',Search:'Pretraga',Compare:'Uporedi',Requests:'Zahtevi',Errors:'Greške','Active jobs':'Aktivni poslovi','Recent activity':'Nedavna aktivnost','Reset widgets':'Vrati kartice','Live audit':'Aktivni dnevnik','No entries yet.':'Nema zapisa.'}
 function translate(lang){
+ for(const el of document.querySelectorAll('nav small,main h2,main button,main p,.tiles span')){
+  const original=el.dataset.label||el.textContent
+  if(Object.hasOwn(words,original)){el.dataset.label=original;el.textContent=lang==='sr'?words[original]:original}
+ }
  document.documentElement.lang=lang
  links.forEach((a,i)=>a.textContent=lang==='sr'?serbian[i]||english[i]:english[i])
  document.querySelector('h1').textContent=document.querySelector('a[aria-current]').textContent
@@ -236,4 +244,31 @@ if(table){
  display()
 }
 if(location.pathname==='/admin/alerts')setTimeout(()=>{if(!document.hidden&&!document.querySelector('input:focus'))location.reload()},15000)
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/admin/console-worker.js').catch(()=>{})
+document.querySelector('#print').onclick=()=>window.print()
+const exportSheet=document.querySelector('#sheet')
+exportSheet.disabled=!table
+exportSheet.onclick=()=>{
+ const escape=s=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const rows=Array.from(table.rows,row=>'<Row>'+Array.from(row.cells,cell=>'<Cell><Data ss:Type="String">'+escape(cell.textContent)+'</Data></Cell>').join('')+'</Row>')
+ const ns='urn:schemas-microsoft-com:office:spreadsheet'
+ const doc='<Workbook xmlns="'+ns+'" xmlns:ss="'+ns+'"><Worksheet ss:Name="Report"><Table>'+rows.join('')+'</Table></Worksheet></Workbook>'
+ const a=document.createElement('a')
+ a.download='report.xml'
+ a.href=URL.createObjectURL(new Blob([doc],{type:'application/xml'}))
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+const live=document.querySelector('#live')
+if(live){
+ async function poll(){
+  if(!document.hidden){
+   const result=await fetch('/admin/audit',{headers:{Accept:'application/json'}})
+   const {data}=await result.json()
+   live.textContent=data.slice(0,30).map(row=>[row.created_at,row.operation,row.status,row.request_id].join(' · ')).join('\n')
+  }
+ }
+ poll().catch(()=>{})
+ setInterval(()=>poll().catch(()=>{}),10000)
+}
 </script></body></html>
