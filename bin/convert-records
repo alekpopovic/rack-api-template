@@ -1,0 +1,157 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["openpyxl==3.1.5", "defusedxml==0.7.1", "pyarrow>=18,<25", "ijson>=3,<4"]
+# ///
+"""Convert local, trusted exports into bounded transfer batches."""
+import argparse
+import csv
+import json
+import os
+import re
+import hashlib
+from pathlib import Path
+from xml.etree import ElementTree as xml
+
+import ijson
+import openpyxl
+import pyarrow as pa
+import pyarrow.parquet as parquet
+from defusedxml.ElementTree import iterparse
+
+
+def rows(path):
+    with path.open("rb") as stream:
+        if path.suffix == ".json":
+            yield from ijson.items(stream, "item", use_float=True)
+        elif path.suffix == ".xml":
+            for _, element in iterparse(stream):
+                if element.tag == "record":
+                    yield {child.tag: child.text for child in element}
+                    element.clear()
+        elif path.suffix == ".csv":
+            with path.open(encoding="utf-8-sig", newline="") as file:
+                yield from csv.DictReader(file)
+        elif path.suffix == ".xlsx":
+            workbook = openpyxl.load_workbook(stream, read_only=True, data_only=True)
+            values = workbook.active.values
+            headers = next(values)
+            for row in values:
+                yield dict(zip(headers, row))
+            workbook.close()
+        elif path.suffix == ".parquet":
+            for batch in parquet.ParquetFile(stream).iter_batches(batch_size=500):
+                yield from batch.to_pylist()
+        else:
+            raise ValueError("Unknown input format")
+
+
+def write(path, batch):
+    text = [{**row, "payload": json.dumps(row["payload"])} for row in batch]
+    if path.suffix == ".json":
+        path.write_text(json.dumps(batch))
+    elif path.suffix == ".csv":
+        with path.open("w", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=text[0].keys())
+            writer.writeheader()
+            writer.writerows(text)
+    elif path.suffix == ".xml":
+        root = xml.Element("records")
+        for row in text:
+            element = xml.SubElement(root, "record")
+            for key, value in row.items():
+                xml.SubElement(element, key).text = value
+        xml.ElementTree(root).write(path, encoding="utf-8")
+    elif path.suffix == ".xlsx":
+        workbook = openpyxl.Workbook(write_only=True)
+        sheet = workbook.create_sheet()
+        sheet.append(list(text[0]))
+        for row in text:
+            if len(row["payload"]) > 32767:
+                raise ValueError("Excel cell too long")
+            sheet.append(list(row.values()))
+        workbook.save(path)
+    else:
+        parquet.write_table(pa.Table.from_pylist(text), path)
+
+
+def main(args):
+    os.umask(0o077)
+    with args.input.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    if args.gui:
+        from tkinter import Tk, ttk
+        sample = next(rows(args.input))
+        root = Tk()
+        root.title("Map record columns")
+        root.protocol("WM_DELETE_WINDOW", lambda: root.destroy())
+        choices = []
+        for name in ("external_id", "payload"):
+            ttk.Label(root, text=name).pack()
+            selector = ttk.Combobox(root, values=list(sample), state="readonly")
+            selector.pack()
+            choices.append(selector)
+        ttk.Button(root, text="Convert", command=root.quit).pack()
+        root.mainloop()
+        if not all(field.get() for field in choices):
+            raise SystemExit("Select both columns")
+        args.id, args.payload = [field.get() for field in choices]
+        root.destroy()
+    if args.preview:
+        print(json.dumps(next(rows(args.input)), default=str)[:512])
+        return
+    config = json.dumps([digest, args.id, args.payload, args.format])
+    folder = args.output / hashlib.sha256(config.encode()).hexdigest()
+    folder.mkdir(parents=True, exist_ok=True)
+    seen, batch, size, part = set(), [], 0, 0
+
+    def flush():
+        nonlocal part, size
+        part += 1
+        target = folder / f"{part:06}.{args.format}"
+        if not target.exists():
+            staging = target.with_suffix(".tmp." + args.format)
+            write(staging, batch)
+            staging.replace(target)
+        print("Completed batch", part, flush=True)
+        batch.clear()
+        size = 0
+
+    with (folder / "errors.csv").open("w", newline="") as errors:
+        report = csv.writer(errors)
+        report.writerow(["row", "reason"])
+        for index, row in enumerate(rows(args.input), 1):
+            try:
+                key = row[args.id]
+                value = row[args.payload]
+                if isinstance(value, str):
+                    value = json.loads(value)
+                if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", key) or not isinstance(value, dict):
+                    raise ValueError
+                item = dict(external_id=key, payload=value)
+                length = len(json.dumps(item, allow_nan=False)) + 2
+                if length > 4_900_000:
+                    raise ValueError
+            except (ValueError, TypeError, KeyError):
+                report.writerow([index, "invalid"])
+                continue
+            if key in seen:
+                report.writerow([index, "duplicate"])
+                continue
+            if batch and (len(batch) == 500 or size + length > 4_900_000):
+                flush()
+            seen.add(key)
+            size += length
+            batch.append(item)
+        if batch:
+            flush()
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("input", type=Path)
+parser.add_argument("output", type=Path)
+parser.add_argument("--format", choices=["json", "csv", "xml", "xlsx", "parquet"], default="json")
+parser.add_argument("--id", default="external_id")
+parser.add_argument("--payload", default="payload")
+parser.add_argument("--gui", action="store_true")
+parser.add_argument("--preview", action="store_true")
+main(parser.parse_args())

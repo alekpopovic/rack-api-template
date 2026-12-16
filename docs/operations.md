@@ -369,3 +369,7 @@ build arguments, database variables and migration steps before enabling storage.
 ## Workflow plans
 
 Drag parent IDs from Edges to the IDs field. For versioned definitions see spec/workflow_spec.rb. Quote the YAML key "on". Use RackApi::Workflow.new(yaml).ready(states: states, events: events, approvals: ids) for a dry run. Supply verified approvals and external events from the same tenant. Failure branches are explicit compensating batches. Within a locked transaction call dispatch with the tenant BatchRepository and persist returned node to job IDs alongside the workflow version. Include all submitted nodes in states before the next evaluation. Export with export.
+
+## Local conversion
+
+Use Python 3.11+ with uv. Run `bin/convert-records input.xlsx tmp/import --gui` for Tk column mapping or pass `--id code --payload attributes` for cron. Use trusted files only. Preview prints the first row to a private terminal. Input is CSV, JSON array, XML records, XLSX or Parquet with external_id and JSON object payload. Output defaults to JSON for bin/transfer. Use --format for other formats. Completed chunks are reused for the same source, mapping and format. Retain the whole output directory between retries. Review errors.csv and the progress count before uploading. Duplicate detection keeps identifiers in memory. Schedule conversion separately from the transfer worker.
