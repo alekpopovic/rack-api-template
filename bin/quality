@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p tmp/quality
+report=tmp/quality
+bundle check >"$report/bundle.txt"
+if [[ ${1:-} == --online ]]; then
+  bundle outdated --strict >"$report/outdated.txt" || [[ $? == 1 ]]
+fi
+ruby -rjson -rtime -e '
+  files = Dir["{lib,api,services,jobs,repositories,modules}/**/*.rb"]
+  code = files.map { |path| File.read(path) }.join("\n")
+  names = code.scan(/^\s*def (?:self\.)?([a-z_]\w*)/).flatten.uniq
+  references = code.scan(/\b\w+\b/).tally
+  suspects = names.select { |name| references[name] == 1 }
+  missing = Dir["README.md", "docs/**/*.md"].flat_map do |doc|
+    File.read(doc).scan(/\]\(([^) #]+)(?:#[^)]*)?\)/).flatten.reject do |link|
+      link.include?(":") || File.exist?(File.expand_path(link, File.dirname(doc)))
+    end.map { |link| [doc, link] }
+  end
+  File.write("tmp/quality/review.json", JSON.pretty_generate(single_reference: suspects.sort, broken_links: missing))
+  File.open("tmp/quality/history.jsonl", "a") { |io| io.puts JSON.generate(at: Time.now.utc.iso8601, ruby: RUBY_VERSION, files: files.size,
+    lines: code.lines.size, review: suspects.size, broken_links: missing.size) }
+'
+export BUNDLE_GEMFILE=ops/quality/Gemfile
+bundle check
+status=0
+for tool in reek flay flog rubycritic; do
+  options=()
+  if [[ $tool == rubycritic ]]; then options=(--no-browser --path "$report/critic"); fi
+  code=0
+  bundle exec "$tool" "${options[@]}" lib api services jobs repositories >"$report/$tool.txt" 2>&1 || code=$?
+  echo "$tool exit $code"
+  if (( code != 0 )) && [[ $tool != reek || $code != 2 ]]; then status=1; fi
+done
+exit "$status"

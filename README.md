@@ -442,3 +442,7 @@ Set SMS_FROM only for the [notifications](modules/notifications/README.md) SMS a
 On a dedicated backup host, set libpq variables and REDISCLI_AUTH privately. Set DR_PASSFILE to a protected GPG passphrase file, DR_TARGET to a private archive directory, and DR_REDIS_HOST and DR_REDIS_PORT to a dedicated Redis instance. Optional DR_OBJECT_BUCKET snapshots current S3 objects with filesystem-safe keys. Use a separate DR_COPY_BUCKET for the remote encrypted copy. Keep both buckets distinct. Reserve space for plaintext staging and test restores. Use a compatible PG16 and Redis 7.4 source.
 
 Schedule `bin/recovery backup` daily and run `bin/recovery verify PATH` periodically for a trusted older archive. Each run validates checksums, restores PG and Redis in isolated containers, and records elapsed time and snapshot age on Backups. Monitor `bin/recovery status 90000` for errors or missed checks. These measurements include setup time and do not guarantee application RTO or transaction-level RPO. Configure separate retention and alert delivery.
+
+### Maintenance reports
+
+Install the isolated tools with `BUNDLE_GEMFILE=ops/quality/Gemfile bundle install`. Run `bin/quality --online` to check for newer compatible gems or omit the flag for offline review. Inspect tmp/quality for Reek findings, Flay duplication, Flog complexity, RubyCritic HTML, broken local links, single-reference method candidates and history. Dynamic dispatch requires manual review. Run make typecheck for policy signatures.

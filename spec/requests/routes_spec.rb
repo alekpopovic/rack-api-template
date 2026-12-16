@@ -2,6 +2,7 @@
 
 RSpec.describe("OpenAPI routes") do
   it "documents every application method and path exactly once" do
+    allow_any_instance_of(RackApi::Modules).to(receive(:files).with("routes.rb").and_return(Dir["modules/*/routes.rb"].sort))
     routes = RackApi::Router.build.routes.filter_map do |route|
       next if route.defaults[:action] == "not_found"
 

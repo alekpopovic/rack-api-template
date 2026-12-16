@@ -1,0 +1,8 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gem "reek", require: false
+gem "flay", require: false
+gem "flog", require: false
+gem "rubycritic", require: false

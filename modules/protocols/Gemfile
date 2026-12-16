@@ -1,1 +1,3 @@
+# frozen_string_literal: true
+
 gem "graphql", "~> 2.6.16", require: false
