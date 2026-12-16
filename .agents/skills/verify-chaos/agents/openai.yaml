@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Chaos"
+  short_description: "Rehearse dependency failures and phased recovery"

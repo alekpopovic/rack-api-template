@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Benchmark"
+  short_description: "Compare release benchmark measurements"

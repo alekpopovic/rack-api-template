@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Dashboard Layout"
+  short_description: "Test per-operator card layouts and reset"

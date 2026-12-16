@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Generated Project"
+  short_description: "Verify a generated Ruby app from a clean ZIP"

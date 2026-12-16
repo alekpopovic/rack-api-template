@@ -1,0 +1,3 @@
+interface:
+  display_name: "Archive API Version"
+  short_description: "Preserve an OpenAPI revision in the docs archive"

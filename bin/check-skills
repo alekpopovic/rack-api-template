@@ -1,0 +1,29 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+folders = Dir[".agents/skills/*"].select { |dir| File.directory?(dir) }
+abort "No project skills" if folders.empty?
+descriptions = {}
+folders.each do |dir|
+  name = File.basename(dir)
+  file = File.join(dir, "SKILL.md")
+  abort "Invalid skill path #{dir}" unless name.match?(/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/) && !File.symlink?(dir) && File.file?(file)
+  parts = File.read(file).match(/\A---\r?\n(.+?)\r?\n---\r?\n(.+)\z/m)
+  abort "Missing skill instructions in #{file}" unless parts && !parts[2].strip.empty?
+  metadata = YAML.safe_load(parts[1])
+  abort "Skill name mismatch in #{file}" unless metadata.fetch("name") == name
+  description = metadata.fetch("description")
+  abort "Invalid description in #{file}" unless description.is_a?(String) && description.strip.length.between?(15, 1024)
+  abort "Duplicate description in #{file}" if descriptions.key?(description)
+  descriptions[description] = name
+  interface = File.join(dir, "agents/openai.yaml")
+  next unless File.file?(interface)
+
+  labels = YAML.safe_load_file(interface).fetch("interface")
+  %w[display_name short_description].each do |key|
+    value = labels.fetch(key)
+    abort "Invalid #{key} in #{interface}" unless value.is_a?(String) && !value.strip.empty?
+  end
+end
+puts "Verified #{folders.length} project skills"

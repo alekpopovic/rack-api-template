@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Accessibility"
+  short_description: "Check dashboard and builder accessibility"

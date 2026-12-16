@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Skills"
+  short_description: "Validate project skills and discovery metadata"

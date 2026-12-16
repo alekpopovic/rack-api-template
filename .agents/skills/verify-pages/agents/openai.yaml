@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Pages"
+  short_description: "Verify the published guides and project builder"

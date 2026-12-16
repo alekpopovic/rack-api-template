@@ -23,6 +23,8 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
         run: echo "mode=$(bin/ci-scope "$BASE_REF")" >> "$GITHUB_OUTPUT"
       - run: bin/check-migrations
+      - name: Check project skill metadata
+        run: ruby bin/check-skills
   extended:
     needs: scope
     if: needs.scope.outputs.mode == 'full'

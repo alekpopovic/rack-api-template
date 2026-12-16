@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Builder Feature"
+  short_description: "Add a project option to both ZIP builders"

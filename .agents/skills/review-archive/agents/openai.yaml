@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Archive"
+  short_description: "Check project archive contents and permissions"

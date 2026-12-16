@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Workflow Node"
+  short_description: "Extend workflow node editing and execution"

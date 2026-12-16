@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Compatibility"
+  short_description: "Reproduce a platform compatibility matrix row"

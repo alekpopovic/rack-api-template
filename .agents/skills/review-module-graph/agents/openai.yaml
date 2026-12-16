@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Module Graph"
+  short_description: "Audit module dependencies and version ranges"

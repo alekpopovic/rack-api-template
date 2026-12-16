@@ -1,0 +1,3 @@
+interface:
+  display_name: "Create Translation"
+  short_description: "Translate dashboard and API text to Serbian"
