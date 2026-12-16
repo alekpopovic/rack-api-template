@@ -16,7 +16,8 @@ module RackApi
       call("HSET", "#{@key}:preferences", user, JSON.generate(channels))
     end
 
-    def deliver(user, message)
+    def deliver(user, message, language: "en")
+      message = Locale.text(message, language)
       raise ArgumentError unless message.is_a?(String) && message.bytesize.between?(1, 4096)
 
       enabled = JSON.parse(call("HGET", "#{@key}:preferences", user) || '["inbox"]')

@@ -16,6 +16,6 @@ module RenderResponse
   end
 
   def render_error(errors, status:)
-    render(json: RackApi::Errors.payload(errors, request.request_id), status: status)
+    render(json: RackApi::Errors.payload(RackApi::Locale.errors(request.env, errors), request.request_id), status: status)
   end
 end

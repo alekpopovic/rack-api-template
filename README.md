@@ -513,3 +513,7 @@ Use `rack-api-template new sample --preset standard --slim` to keep only the sel
 ### Browser builder
 
 Run `make builder` with Node 22+ and serve `tmp/site` over HTTP. Open `/builder/`. Both builders use `config/targets.json`. Add `-f compose.project.yaml` after the base Compose file or pass `-f ops/project-values.yaml` to Helm. For cloud deployments fill in the generated provider's `terraform.tfvars.json.example`, including network and pricing values, and rename it locally. Review the plan before provisioning. Credentials stay outside the archive.
+
+### Language selection
+
+Send `Accept-Language: sr-Latn` for Serbian API error messages. Error codes, field names and request IDs remain stable. English is the default. The admin language switch saves each operator's preference. Notification adapters can call `deliver(user, "Job completed", language: "sr")`. Maintain shared message translations in `config/sr.json`. Unrecognized free text stays in the original language.

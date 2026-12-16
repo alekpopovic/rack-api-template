@@ -230,12 +230,15 @@ for(const form of document.querySelectorAll('form[method=post]')) form.onsubmit=
 const links=[...document.querySelectorAll('nav a')]
 const english=links.map(link=>link.textContent)
 const serbian='Pregled Sesije Pretraga Klijenti Ključevi Poslovi Greške Istorija Rasporedi Webhook Pokušaji Naplata Datoteke Revizija Opcije Baza Tabele Zaključavanja Upiti Indeksi Kopije Veze Keš Sistem Moduli Upozorenja Verzije'.split(' ')
-const words={Workspace:'Radni prostor',Access:'Pristup',Automation:'Automatizacija',Delivery:'Isporuka',Operations:'Operacije',Infrastructure:'Infrastruktura',Actions:'Akcije',Search:'Pretraga',Compare:'Uporedi',Requests:'Zahtevi',Errors:'Greške','Active jobs':'Aktivni poslovi','Recent activity':'Nedavna aktivnost','Reset widgets':'Vrati kartice','Live audit':'Aktivni dnevnik','No entries yet.':'Nema zapisa.'}
+const words={...<%= JSON.generate(RackApi::Locale::SR).gsub("<", "\\u003c") %>,Workspace:'Radni prostor',Access:'Pristup',Automation:'Automatizacija',Delivery:'Isporuka',Operations:'Operacije',Infrastructure:'Infrastruktura',Actions:'Akcije',Search:'Pretraga',Compare:'Uporedi',Requests:'Zahtevi',Errors:'Greške','Active jobs':'Aktivni poslovi','Recent activity':'Nedavna aktivnost','Reset widgets':'Vrati kartice','Live audit':'Aktivni dnevnik','No entries yet.':'Nema zapisa.'}
 function translate(lang){
  for(const el of document.querySelectorAll('nav small,main h2,main button,main p,.tiles span')){
   const original=el.dataset.label||el.textContent
   if(Object.hasOwn(words,original)){el.dataset.label=original;el.textContent=lang==='sr'?words[original]:original}
  }
+ const lookup=document.querySelector('#lookup')
+ const hint='Client, ID or setting · Ctrl+K'
+ lookup.placeholder=lang==='sr'?words[hint]:hint
  document.documentElement.lang=lang
  links.forEach((a,i)=>a.textContent=lang==='sr'?serbian[i]||english[i]:english[i])
  document.querySelector('h1').textContent=document.querySelector('a[aria-current]').textContent

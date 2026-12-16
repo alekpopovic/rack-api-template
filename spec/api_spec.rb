@@ -9,6 +9,19 @@ RSpec.describe("API", :http) do
     expect(last_response.headers).not_to(have_key("set-cookie"))
   end
 
+  it "translates authentication, validation and parser errors while preserving codes" do
+    header "Accept-Language", "sr-Latn, en;q=0.5"
+    get "/examples"
+    expect(json_body.fetch("errors").first).to(include("message" => "Neispravan API ključ", "code" => "API_KEY_ERROR"))
+    authorize_api
+    header "Content-Type", "application/json"
+    post "/examples/validate", "{"
+    expect(json_body["errors"].first["message"]).to(eq("Neispravan JSON sadržaj"))
+    post "/examples/validate", "{}"
+    expect(json_body["errors"].first["message"]).to(eq("nedostaje"))
+    expect(json_body["request_id"]).not_to(be_empty)
+  end
+
   it "preserves the original health URL" do
     get "/health"
     expect(last_response.status).to(eq(200))

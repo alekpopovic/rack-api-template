@@ -1,0 +1,21 @@
+{
+ "Invalid request":"Neispravan zahtev","Invalid API key":"Neispravan API ključ","Invalid access token":"Neispravan pristupni token",
+ "Invalid JSON body":"Neispravan JSON sadržaj","Route not found":"Ruta nije pronađena","Internal server error":"Interna greška servera",
+ "Database unavailable":"Baza nije dostupna","Forbidden":"Pristup je zabranjen","Invalid action":"Neispravna radnja","Invalid parameters":"Neispravni parametri",
+ "Read only":"Dozvoljeno je samo čitanje","Too many requests":"Previše zahteva","Tenant quota exceeded":"Prekoračena je kvota klijenta",
+ "Request timed out":"Isteklo je vreme za zahtev","Service unavailable":"Servis nije dostupan","Service temporarily unavailable":"Servis privremeno nije dostupan",
+ "Invalid idempotency key":"Neispravan ključ idempotentnosti","Idempotency key in use":"Ključ idempotentnosti se već koristi",
+ "Use application/json":"Koristite application/json","JSON body must be an object":"JSON sadržaj mora biti objekat",
+ "Request body is too large":"Sadržaj zahteva je prevelik","is missing":"nedostaje","must be filled":"mora biti popunjeno",
+ "must be a string":"mora biti tekst","must be an integer":"mora biti ceo broj","is in invalid format":"nije u odgovarajućem formatu",
+ "invalid":"neispravno","invalid dependencies":"neispravne zavisnosti","Account update":"Izmena naloga","Job completed":"Posao je završen",
+ "Request history":"Istorija zahteva","Send request":"Pošalji zahtev","Invalid JSON":"Neispravan JSON","Workflow editor":"Uređivač tokova rada",
+ "Add node":"Dodaj čvor","Start workflow":"Pokreni tok rada","Export workflow":"Izvezi tok rada","Previous window":"Prethodni period",
+ "Server errors":"Greške servera","Pending deliveries":"Isporuke na čekanju","Failed deliveries":"Neuspele isporuke","DB pool":"Konekcije sa bazom",
+ "Prepare module configuration":"Priprema modula","Notification template":"Obrazac obaveštenja","Diagnostic assistant":"Dijagnostički pomoćnik",
+ "Versions":"Verzije","Issue":"Izdaj","Rotate":"Zameni","Revoke":"Opozovi","Retry":"Pokušaj ponovo","Cancel":"Otkaži","Resume":"Nastavi","Pause":"Pauziraj",
+ "Download modules.json":"Preuzmi modules.json","Save HTML template":"Sačuvaj HTML obrazac","Explain":"Objasni","Filter":"Filter",
+ "Drag cards to reorder. Focus a card and press Delete to hide it.":"Prevuci kartice za promenu redosleda. Odaberi karticu i pritisni Delete da je sakriješ.",
+ "Request interrupted. Refresh to check the result.":"Zahtev je prekinut. Osveži stranicu za proveru ishoda.",
+ "Client, ID or setting · Ctrl+K":"Klijent, ID ili podešavanje · Ctrl+K","Send only HTTP status counts from the last seven days to the selected model. No automatic changes.":"Pošalji odabranom modelu samo broj HTTP statusa za poslednjih sedam dana. Nema automatskih izmena."
+}
