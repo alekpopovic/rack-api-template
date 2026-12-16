@@ -46,10 +46,13 @@ async function save(){
       <label>Project name<input v-model="profile.name" required pattern="[a-z][a-z0-9\-]{0,47}"></label>
       <label>Preset<select v-model="profile.preset"><option v-for="(_,id) in presets" :key="id">{{id}}</option></select></label>
       <label>Deployment<select v-model="profile.deployment"><option v-for="id in deployments" :key="id">{{id}}</option></select></label>
+      <label>Ruby<select v-model="profile.ruby"><option>4.0.10</option><option>4.0.9</option></select></label>
+      <label><input type="checkbox" v-model="profile.ci"> Include GitHub Actions</label>
+      <p>Database · {{profile.active.includes('database')?'PostgreSQL':'Core only'}} · Authentication · {{profile.active.includes('auth')||profile.features.includes('jwt')?'OIDC + API key':'API key'}}</p>
       <h2>Features</h2>
       <div class="grid grid-cols-2 gap-2">
         <label v-for="flag in flags" :key="flag" class="rounded-lg border border-slate-200 p-2">
-          <input type="checkbox" :checked="profile.features.includes(flag)" :disabled="presets[profile.preset].includes(flag)"
+          <input type="checkbox" :checked="profile.features.includes(flag)" :disabled="presets[profile.preset].includes(flag)||(flag==='postgres'&&!!profile.schema.length)"
           @change="profile.extra=profile.extra.includes(flag)?profile.extra.filter(x=>x!==flag):[...profile.extra,flag]"> {{flag}}
         </label>
       </div>

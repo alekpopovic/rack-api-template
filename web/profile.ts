@@ -1,3 +1,4 @@
+import ciWorkflow from './verify.yml?raw'
 import {tables,type Table} from "./schema"
 import {defineStore} from 'pinia'
 import targets from '../config/targets.json'
@@ -10,7 +11,7 @@ export const flags = [...Object.keys(modules), ...registry.flags]
 const specs = import.meta.glob<{requires:string[]}>('../modules/*/module.json',{eager:true,import:'default'})
 export function dependencies(id:string){return specs['../modules/'+id+'/module.json'].requires}
 export const useProfile = defineStore('profile',{
-  state:()=>({schema:[] as Table[],name:'my-api',deployment:'compose' as keyof typeof targets,preset:'standard',extra:[] as string[]}),
+  state:()=>({ruby:"4.0.10",ci:false,schema:[] as Table[],name:'my-api',deployment:'compose' as keyof typeof targets,preset:'standard',extra:[] as string[]}),
   getters:{
     features:s=>Array.from(new Set([...presets[s.preset], ...s.extra,...(s.schema.length?['postgres']:[])])),
     active():string[]{
@@ -24,13 +25,16 @@ export const useProfile = defineStore('profile',{
     serialize(){
       const {name,preset,deployment,extra}=this
       if(!/^[a-z][a-z0-9-]{0,47}$/.test(name))throw Error('Invalid name')
-      return JSON.stringify({name,preset,deployment,extra,schema:tables(this.schema)})
+      return JSON.stringify({name,preset,deployment,extra,ruby:this.ruby,ci:this.ci,schema:tables(this.schema)})
     },
     restore(raw:string){
       if(raw.length>64000)throw Error()
       const data=JSON.parse(raw)
+      data.ruby??='4.0.10'
+      data.ci??=false
+      if(!['4.0.9','4.0.10'].includes(data.ruby)||typeof data.ci!=='boolean')throw Error()
       data.schema=tables(data.schema??[])
-      if(!data || Object.keys(data).sort().join()!=='deployment,extra,name,preset,schema'
+      if(!data || Object.keys(data).sort().join()!=='ci,deployment,extra,name,preset,ruby,schema'
         || typeof data.name!=='string' || !/^[a-z][a-z0-9-]{0,47}$/.test(data.name)
         || typeof data.preset!=='string' || !Object.hasOwn(presets,data.preset)
         || !deployments.includes(data.deployment) || !Array.isArray(data.extra)
@@ -42,6 +46,8 @@ export const useProfile = defineStore('profile',{
       const response=await fetch('./template.zip',{cache:'force-cache'})
       if(!response.ok)throw Error('Template unavailable')
       const zip=await JSZip.loadAsync(await response.arrayBuffer())
+      zip.file('.ruby-version',this.ruby+'\n')
+      if(this.ci)zip.file('.github/workflows/verify.yml',ciWorkflow)
       const args=['new',this.name,'--preset',this.preset,...this.features.map(flag=>'--'+flag)]
       const target=targets[this.deployment]
       const config=JSON.parse(JSON.stringify(target.values).replaceAll('PROJECT',this.name))
