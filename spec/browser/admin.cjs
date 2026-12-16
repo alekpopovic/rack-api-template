@@ -39,6 +39,17 @@ async function verify(){
       assert.equal((await page.goto(link)).status(),200)
       assert.ok(await page.locator('body.dark').count())
     }
+    await page.goto(origin+'/admin/edges')
+    for(const name of ['first','second']){
+      await page.fill('#workflow-editor [name=node]',name)
+      await page.fill('#workflow-editor [name=items]','abc')
+      if(name==='second')await page.check('#workflow-editor fieldset input')
+      await page.click('#workflow-editor button')
+    }
+    const download=page.waitForEvent('download')
+    await page.click('#flow-save')
+    const flow=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'))
+    assert.deepEqual(flow.nodes.second.after,['first'])
     await page.goto(origin+'/admin/modules')
     const billing=page.locator('#modules input[value=billing]')
     await billing.check()

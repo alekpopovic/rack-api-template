@@ -70,7 +70,17 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <button id="download" type="button">Save HTML template</button>
 <pre id="example" aria-live="polite"></pre></section>
 <% end %>
-<% if page=="edges" %><p>Select parents for a new dependent job. Click a node to add its ID.</p>
+<% if page=="edges" %>
+<section><h2>Workflow editor</h2>
+<form id="workflow-editor">
+<label>Node<input name="node" required pattern="[A-Za-z0-9_]{1,64}"></label>
+<label>Items<input name="items" required placeholder="id1,id2"></label>
+<label>Condition<select name="condition"><option>completed</option><option>failed</option><option>always</option></select></label>
+<label>Parents</label><fieldset></fieldset><button>Add node</button></form>
+<div id="flow-cards"></div><button id="flow-save">Export workflow</button>
+<% if workflow_enabled %><form id="flow-start" data-csrf="<%= csrf %>"><label>Tenant<input name="tenant" required></label><button>Start workflow</button></form><% end %>
+<p id="flow-result" role="status"></p></section>
+<p>Select parents for a new dependent job. Click a node to add its ID.</p>
 <section id="graph"><% rows.each do |edge| %><p><button type="button"><%= escape.call(edge[:parent]) %></button> → <%= escape.call(edge[:expected]) %> → <button type="button"><%= escape.call(edge[:child]) %></button></p><% end %></section><% end %>
 <% if page=="jobs" %><p>For group actions enter up to 20 comma-separated job IDs.</p><% end %>
 <% if page=="billing" %><p><a class="more" href="/admin/billing?report=recurring">Recurring revenue</a> · <a class="more" href="/admin/billing">Payments and cancellations</a></p><% end %>
@@ -91,6 +101,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <button><%= action.capitalize %></button></form></section><% end %>
 <p>New secrets appear once. Save them before refreshing.</p><pre role="status"></pre><% end %></main>
 <script nonce="<%= nonce %>" type="module">
+<%= File.read(File.join(RackApi::ROOT,"views/workflow.js")) if page=="edges" %>
 const moduleForm=document.querySelector('#modules')
 if(moduleForm){
  function downloadFile(name,content){
@@ -193,7 +204,7 @@ document.querySelector('#refresh').onclick=()=>location.reload()
 for(const form of document.querySelectorAll('form[method=post]')) form.onsubmit=async event=>{
   event.preventDefault()
   if(!confirm('Apply '+form.elements.namedItem('action').value+'?')) return
-  const status=document.querySelector('pre')
+  const status=document.querySelector('pre[role=status]')
   const button=form.querySelector('button')
   button.disabled=true
   try{

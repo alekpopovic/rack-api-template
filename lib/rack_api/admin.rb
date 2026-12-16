@@ -89,6 +89,16 @@ module RackApi
           env.fetch("rack.logger").info(event: "admin_action", operator: actor, action: "explain")
           return Assistant.report(input, @settings)
         end
+        if page == "edges" && input["action"] == "workflow" && workflow_enabled?
+          tenant = input.fetch("tenant")
+          definition = input.fetch("definition")
+          raise ArgumentError unless tenant.is_a?(String) && tenant.match?(/\A[\w-]{1,64}\z/) && [nil, tenant].include?(@settings.dedicated_tenant)
+          raise ArgumentError unless definition.is_a?(String) && JSON.parse(definition).is_a?(Hash)
+
+          id = Database.with_connection { |db| WorkflowRun.new(db, tenant).start(definition) }
+          env.fetch("rack.logger").info(event: "admin_action", operator: actor, action: "workflow", id: id)
+          return reply(200, data: id)
+        end
         return reply(422, error: "Invalid action") unless FORMS.fetch(page, {}).key?(input["action"])
 
         result = Database.with_connection { |db| Management::Execute.new(db, @settings).call(input) }
@@ -114,6 +124,7 @@ module RackApi
       forms = {} if page == "files" && !@settings.storage
       nonce = SecureRandom.hex(16)
       html = @template.result_with_hash(layout_key: Digest::SHA256.hexdigest([@settings.app_name, actor].join("\0")), page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
+        workflow_enabled: writable && workflow_enabled?,
         models: page == "alerts" && writable && defined?(Assistant) && Modules.new.enabled.include?("ai") ? Assistant.models : [],
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
       [200, { "content-type" => "text/html; charset=utf-8", "cache-control" => "no-store",
@@ -123,6 +134,10 @@ module RackApi
     end
 
     private
+
+    def workflow_enabled?
+      defined?(WorkflowRun) && @settings.jobs_enabled && Modules.new.enabled.include?("jobs")
+    end
 
     def parameters(request)
       body = request.body.read(4097)
