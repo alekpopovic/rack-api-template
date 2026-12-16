@@ -418,3 +418,7 @@ Run UPDATE_VISUAL=1 make test-browser to save a local navigation baseline. Subse
 
 ### CI scopes
 Documentation-only pull requests skip the Ruby matrix and isolated production tests. Pushes keep the full suite. Extended recovery runs concurrently with application checks. CI compares the API against the immediate base and the latest reachable semantic release tag. Main builds produce an unpublished candidate artifact with revision and suggested release notes. Job summaries estimate Linux runner minutes and include benchmark comparisons. Only promote artifacts from successful runs.
+
+### Docker resources
+
+Run `make disk-usage cleanup-preview resource-report` for the local platform. The System page reads the last snapshot without Docker socket access. Set `PROJECT` for another Compose project. Review candidates before `make cleanup-project`. Only dangling, unused project images and old cache on a dedicated PROJECT-cache builder qualify. Never share that builder. Volumes are retained.

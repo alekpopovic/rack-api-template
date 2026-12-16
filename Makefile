@@ -265,3 +265,7 @@ test-flaky:
 	bundle exec bin/flaky
 memory-soak:
 	MEMORY_SECONDS=7200 bundle exec bin/memory-check
+
+.PHONY: disk-usage resource-report cleanup-preview cleanup-project
+disk-usage resource-report cleanup-preview cleanup-project:
+	bin/resources $@

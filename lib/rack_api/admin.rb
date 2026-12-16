@@ -163,7 +163,9 @@ module RackApi
         file = File.join(ROOT, "tmp/builds.json")
         return File.file?(file) ? JSON.parse(File.read(file)) : [{ status: "Run bin/build-history to import recent builds" }]
       when "system"
-        return [{ ruby: RUBY_VERSION, rack: Rack.release, sidekiq: Sidekiq::VERSION, heap_slots: GC.stat(:heap_live_slots),
+        file = File.join(ROOT, "tmp/resources.json")
+        resources = File.file?(file) ? JSON.parse(File.read(file)) : []
+        return [{ services: resources, ruby: RUBY_VERSION, rack: Rack.release, sidekiq: Sidekiq::VERSION, heap_slots: GC.stat(:heap_live_slots),
           cpu_seconds: Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID).round(3),
           memory: File.file?("/proc/self/status") && File.readlines("/proc/self/status").grep(/^VmRSS/).first,
           disk: File.executable?("/bin/df") && IO.popen(["/bin/df", "-h", "."], &:readlines).last }]

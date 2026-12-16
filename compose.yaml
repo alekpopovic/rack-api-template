@@ -1,4 +1,7 @@
 x-app: &app
+  logging: &bounded
+    driver: local
+    options: { max-size: "10m", max-file: "3" }
   cpus: 1.5
   mem_limit: 768m
   image: ${COMPOSE_PROJECT_NAME:-rack-api}-dev:${LOCAL_VARIANT:-core}
@@ -20,6 +23,7 @@ x-app: &app
 
 services:
   redis:
+    logging: *bounded
     cpus: 1
     mem_limit: 512m
     image: redis:7.4-alpine
@@ -88,6 +92,7 @@ services:
     volumes: ["objects:/data"]
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     mem_limit: 1g
+    logging: *bounded
     cpus: 1
 
   redisinsight:
@@ -95,6 +100,7 @@ services:
     profiles: [tools]
     ports: ["127.0.0.1:5540:5540"]
     mem_limit: 768m
+    logging: *bounded
     cpus: 1
 
   k6:

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project=${PROJECT:-rackplatform}
+[[ $project =~ ^[a-z0-9][a-z0-9_-]+$ ]] || exit 2
+filter="label=com.docker.compose.project=$project"
+case "$1" in
+  disk-usage)
+    df -h .
+    if (( $(df -Pk . | awk 'END{print $4}') < 5242880 )); then echo "Warning: less than 5 GiB free" >&2; fi
+    docker system df ;;
+  resource-report)
+    mkdir -p tmp
+    mapfile -t ids < <(docker ps -q --filter "$filter")
+    (("${#ids[@]}")) || exit 1
+    docker stats --no-stream --format '{{json .}}' "${ids[@]}" |
+      ruby -rjson -e 'puts JSON.pretty_generate(STDIN.map { |line| JSON.parse(line).slice("Name","CPUPerc","MemUsage","BlockIO","PIDs") })' >tmp/resources.$$
+    mv tmp/resources.$$ tmp/resources.json
+    cat tmp/resources.json ;;
+  cleanup-preview|cleanup-project)
+    images=$(docker image ls -q --no-trunc --filter "$filter" --filter dangling=true | sort -u)
+    for id in $images; do
+      used=$(docker ps -aq --filter "ancestor=$id")
+      [[ -z $used ]] || continue
+      echo "Unused project image $id"
+      if [[ $1 == cleanup-project ]]; then docker image rm --no-prune "$id"; fi
+    done
+    echo "Dedicated builder $project-cache (unused cache older than 7 days)"
+    if docker buildx inspect "$project-cache" >/dev/null 2>&1; then
+      docker buildx du --builder "$project-cache"
+      if [[ $1 == cleanup-project ]]; then docker buildx prune --builder "$project-cache" --filter until=168h; fi
+    fi ;;
+  *) exit 2 ;;
+esac
