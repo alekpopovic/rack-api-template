@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+work=$(mktemp -d)
+db="" cache=""
+cleanup() {
+  if [[ -n $db ]]; then docker rm -fv "$db" >/dev/null; fi
+  if [[ -n $cache ]]; then docker rm -fv "$cache" >/dev/null; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+git archive HEAD | tar -xf - -C "$work"
+cp .ruby-version "$work/"
+cd "$work"
+for module in "$@"; do ruby bin/module install "$module"; done
+ruby bin/module validate
+ruby bin/module bundle
+export BUNDLE_GEMFILE="$work/Gemfile.modules" BUNDLE_WITH=integrations RACK_ENV=test
+cp Gemfile.lock Gemfile.modules.lock
+bundle install --quiet
+export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+db=$(docker run -d --rm -e POSTGRES_PASSWORD -p 127.0.0.1::5432 "${POSTGRES_TEST_IMAGE:-postgres:16.16-alpine}")
+cache=$(docker run -d --rm -p 127.0.0.1::6379 "${REDIS_TEST_IMAGE:-redis:7.4-alpine}")
+export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@$(docker port "$db" 5432/tcp)/postgres"
+export REDIS_URL="redis://$(docker port "$cache" 6379/tcp)/1"
+export OIDC_ISSUER=https://example.test OIDC_AUDIENCE=rack CLIENT_API_KEY="$(openssl rand -hex 32)"
+for attempt in {1..40}; do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+  sleep 1
+done
+bundle exec bin/db migrate
+bundle exec ruby -r./config/boot - <<'RUBY'
+RackApi.loader.eager_load
+Sidekiq.configure_client { |config| config.redis = {url: ENV.fetch("REDIS_URL")} }
+app = RackApi::Application.build(settings: RackApi.settings, logger: Logger.new(File::NULL))
+result = Rack::MockRequest.new(app).get("/health/ready")
+abort "Dependencies unavailable" unless result.status == 200 && result.headers["x-postgres-status"] == "ok"
+puts "Verified Ruby #{RUBY_VERSION} and #{RackApi::Modules.new.enabled.join(", ")} on isolated PostgreSQL and Redis"
+RUBY
+if [[ " $* " == *" protocols "* ]]; then bundle exec ruby modules/protocols/check.rb; fi

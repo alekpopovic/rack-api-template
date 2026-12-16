@@ -525,3 +525,7 @@ Run `SOAK_DURATION=30m make test-soak` or select 30m, 2h or 4h in the Endurance 
 ### Release performance
 
 On Linux, run `bundle exec bin/performance-report "$(git rev-parse --short HEAD)"` to generate measurements and an HTML comparison in `tmp/performance`. Tagged releases attach their JSON sample and charts for up to 30 versions with measurements. CPU time and RSS describe the process. Throughput measures sequential in-process requests.
+
+### Compatibility checks
+
+CI runs four combinations across Ruby 4.0.9 and 4.0.10, PostgreSQL 16 and 17, Redis 7.4 and 8, with different installed modules. Run `POSTGRES_TEST_IMAGE=postgres:17-alpine REDIS_TEST_IMAGE=redis:8-alpine bin/check-combination jobs notifications` in a committed checkout to test a combination. The script uses transient loopback ports and a temporary module bundle. Run `make check-builder` with Google Chrome to verify browser downloads and all preset manifests.

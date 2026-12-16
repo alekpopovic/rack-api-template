@@ -59,7 +59,11 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        ruby: ["4.0.9", "4.0.10"]
+        include:
+          - {ruby: "4.0.9", pg: "postgres:16.16-alpine", redis: "redis:7.4-alpine", modules: "jobs notifications"}
+          - {ruby: "4.0.9", pg: "postgres:17-alpine", redis: "redis:8-alpine", modules: "protocols portal"}
+          - {ruby: "4.0.10", pg: "postgres:16.16-alpine", redis: "redis:8-alpine", modules: "runtime jobs search"}
+          - {ruby: "4.0.10", pg: "postgres:17-alpine", redis: "redis:7.4-alpine", modules: "ai portal notifications protocols"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: printf '%s\n' "${{ matrix.ruby }}" > .ruby-version
@@ -67,6 +71,13 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
       - run: bundle install && make test
+      - run: bin/check-combination ${{ matrix.modules }}
+        env:
+          POSTGRES_TEST_IMAGE: ${{ matrix.pg }}
+          REDIS_TEST_IMAGE: ${{ matrix.redis }}
+      - name: Boot a browser-generated project
+        if: matrix.modules == 'runtime jobs search'
+        run: make check-builder
   release-plan:
     runs-on: ubuntu-latest
     steps:
