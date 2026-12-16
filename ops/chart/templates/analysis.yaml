@@ -1,0 +1,35 @@
+{{- if ne .Values.rollout.strategy "rolling" }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}-api-health
+spec:
+  args:
+    - name: hash
+  metrics:
+    - name: errors
+      interval: 30s
+      count: 5
+      failureLimit: 1
+      successCondition: len(result) == 1 && result[0] >= 0 && result[0] < 0.01
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.prometheus | quote }}
+          query: |
+            {{- $labels := printf "namespace=%q,rollout_hash=%q" .Release.Namespace "{{args.hash}}" }}
+            (sum(rate(rack_http_requests_total{ {{ $labels }},status="5xx"}[1m])) or vector(0))
+            / sum(rate(rack_http_requests_total{ {{ $labels }} }[1m]))
+{{- if eq .Values.rollout.strategy "blueGreen" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-preview
+spec:
+  selector:
+    app: {{ .Release.Name }}-api
+  ports:
+    - port: 80
+      targetPort: 3000
+{{- end }}
+{{- end }}

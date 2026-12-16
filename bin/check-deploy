@@ -22,3 +22,9 @@ for profile in ops/environments/*.yaml; do
   helm lint ops/chart -f "$profile"
   helm template rack-api ops/chart -f "$profile" --set ingress.canaryWeight=5 --set workerEnabled=false --set migrate=true >/dev/null
 done
+for mode in canary blueGreen; do
+  manifest=$(helm template rack-api ops/chart --set rollout.strategy=$mode)
+  grep -q 'kind: Rollout' <<<"$manifest"
+  grep -q 'kind: AnalysisTemplate' <<<"$manifest"
+  grep -q '{{args.hash}}' <<<"$manifest"
+done

@@ -18,3 +18,6 @@ ingress:
   host: api.example.com
   activeService: ""
   canaryWeight: 0
+rollout:
+  strategy: rolling
+  prometheus: http://prometheus:9090

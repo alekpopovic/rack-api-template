@@ -1,0 +1,5 @@
+#cloud-config
+package_update: true
+packages: [ca-certificates, curl, git, python3, docker.io]
+runcmd:
+  - [systemctl, enable, --now, docker]
