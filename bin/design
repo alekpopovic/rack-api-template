@@ -12,6 +12,7 @@ Dir.mktmpdir do |dir|
   %w[bin config api contracts services jobs repositories lib docs db spec].each { |name| FileUtils.cp_r(name, dir) if File.directory?(name) }
   Dir.chdir(dir) do
     names = []
+    samples = {}
     require_relative "design_fields"
     design.each do |table|
       name = table.fetch("name")
@@ -28,6 +29,7 @@ Dir.mktmpdir do |dir|
         abort "Invalid type" unless %w[string integer decimal boolean].include?(type) || (type.start_with?("ref=") && names.include?(type.delete_prefix("ref=")))
         "#{key}:#{type}"
       end
+      samples[name] = definitions.transform_values { |value| value[1] }
       File.write("config/.field-data", JSON.generate(definitions))
       system({ "DESIGN_FIELDS" => "1" }, RbConfig.ruby, "bin/generate", "crud", name, *args, exception: true)
       File.unlink("config/.field-data")
@@ -45,6 +47,8 @@ Dir.mktmpdir do |dir|
       File.write(migration, File.read(migration).sub("      unique", indexes.join + "      unique"))
       names << name
     end
+    FileUtils.cp_r("bin/templates/frontend", "frontend")
+    File.write("frontend/models.json", JSON.pretty_generate(samples))
     Dir["**/*"].each do |path|
       next unless File.file?(path)
       dest = File.join(root, path)

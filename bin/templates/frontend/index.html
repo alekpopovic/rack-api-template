@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data workspace</title>
+<style>body{max-width:56rem;margin:3rem auto;padding:1rem;background:#f0f5f9;color:#142438;font:1rem system-ui}
+input,button,textarea,select{padding:.75rem;border:1px solid #9cb4c6;border-radius:.5rem;font:inherit;margin:.3rem}
+button{background:#164868;color:white;cursor:pointer}label,textarea{display:block}pre{overflow:auto}textarea{width:90%}</style>
+<main id="app"><h1>Data workspace</h1>
+<label>Collection <select v-model="model" @change="reset"><option v-for="item in models">{{item}}</option></select></label>
+<label>API key <input v-model="key" type="password" autocomplete="off"></label>
+<label>ID <input v-model="id"></label><label>Version <input type="number" min="1" v-model="version"></label>
+<label>Payload JSON<textarea v-model="payload" rows="8"></textarea></label>
+<button v-for="method in ['GET','POST','PUT','DELETE']" @click="send(method)">{{method}}</button>
+<pre aria-live="polite">{{result}}</pre></main><script type="module" src="/app.js"></script></html>

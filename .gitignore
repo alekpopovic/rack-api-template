@@ -27,3 +27,6 @@
 **/.terraform/
 /web/node_modules/
 **/terraform.tfvars.json
+
+/frontend/node_modules/
+/frontend/dist/
