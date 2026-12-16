@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p tmp/sdk
+jar=tmp/sdk/openapi-generator-7.12.0.jar
+if [[ ! -f $jar ]]; then
+  curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-cli/7.12.0/openapi-generator-cli-7.12.0.jar -o "$jar"
+fi
+echo "33e7dfa7a1f04d58405ee12ae19e2c6fc2a91497cf2e56fa68f1875a95cbf220  $jar" | sha256sum -c -
+if [[ $# == 0 ]]; then set -- go java kotlin swift5 php csharp; fi
+for target in "$@"; do
+  case "$target" in go|java|kotlin|swift5|php|csharp) ;; *) echo "Unknown SDK"; exit 2;; esac
+  dir=$(mktemp -d tmp/sdk/build.XXXXXXXX)
+  java -jar "$jar" generate -i docs/openapi.yaml -g "$target" -o "$dir" --additional-properties hideGenerationTimestamp=true >"tmp/sdk/$target.log" 2>&1 || { tail -12 "tmp/sdk/$target.log"; exit 1; }
+  test -s "$dir/.openapi-generator/FILES"
+  rm -f -- "tmp/sdk/$target.zip"
+  (cd "$dir" && zip -qr "../$target.zip" .)
+  unzip -tq "tmp/sdk/$target.zip"
+  rm -rf -- "$dir"
+done
