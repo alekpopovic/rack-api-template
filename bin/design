@@ -12,18 +12,25 @@ Dir.mktmpdir do |dir|
   %w[bin config api contracts services jobs repositories lib docs db spec].each { |name| FileUtils.cp_r(name, dir) if File.directory?(name) }
   Dir.chdir(dir) do
     names = []
+    require_relative "design_fields"
     design.each do |table|
       name = table.fetch("name")
       fields = table.fetch("fields")
       abort "Invalid table" unless name.match?(/\A[a-z][a-z0-9_]{0,31}\z/) && !names.include?(name) && fields.size <= 32
+      definitions = {}
       args = fields.map do |field|
         key, type = field.values_at("name", "type")
         abort "Invalid field" unless key.match?(/\A[a-z][a-z0-9_]{0,31}\z/)
-        type = "ref=#{type}" if names.include?(type)
+        definitions[key] = DesignFields.build(field, names)
+        type = names.include?(type) ? "ref=#{type}" : definitions[key].first.fetch("type")
+        type = "decimal" if type == "number"
+        type = "string" if %w[array object].include?(type)
         abort "Invalid type" unless %w[string integer decimal boolean].include?(type) || (type.start_with?("ref=") && names.include?(type.delete_prefix("ref=")))
         "#{key}:#{type}"
       end
-      system(RbConfig.ruby, "bin/generate", "crud", name, *args, exception: true)
+      File.write("config/.field-data", JSON.generate(definitions))
+      system({ "DESIGN_FIELDS" => "1" }, RbConfig.ruby, "bin/generate", "crud", name, *args, exception: true)
+      File.unlink("config/.field-data")
       migration = Dir["db/migrations/*_#{name}.rb"].max
       indexes = fields.select { |f| f["index"] && !names.include?(f["type"]) }.map do |f|
         "      index [:tenant_id, Sequel.lit(\"(payload ->> '#{f["name"]}')\")], name: :idx_#{name}_#{fields.index(f)}\n"

@@ -188,6 +188,13 @@ when "resource"
     properties[key] = { "type" => types.fetch(type) }
     sample[key] = examples.fetch(type)
   end
+  if ENV["DESIGN_FIELDS"] == "1"
+    definitions = JSON.parse(File.read("config/.field-data"))
+    properties = definitions.transform_values(&:first)
+    sample = definitions.transform_values(&:last)
+  end
+  specification = { "type" => "object", "additionalProperties" => false, "properties" => properties }
+  specification["required"] = properties.keys unless properties.empty?
   literal = ->(hash) { hash.empty? ? "{}" : "{ #{hash.inspect[1...-1]} }" }
   singular = ActiveSupport::Inflector.singularize(name)
   model = ActiveSupport::Inflector.camelize(singular)
@@ -237,7 +244,10 @@ when "resource"
         module #{klass}
           class #{base}Contract < Dry::Validation::Contract
             json(Records::#{base}Contract.schema)
-            FIELDS = #{literal.call(properties.transform_values { |v| v["type"] })}.freeze
+            require "json_schemer"
+            SCHEMA = #{specification.inspect}.freeze
+            FULL = JSONSchemer.schema(SCHEMA)
+            PATCH = JSONSchemer.schema(SCHEMA.except("required"))
           end
         end
       RUBY
@@ -329,8 +339,7 @@ when "resource"
       body = JSON.parse(JSON.generate(source))
       row = body.dig("properties", "items", "items") || body
       row.replace(JSON.parse(JSON.generate(doc.dig("components", "schemas", "NewRecord")))) if row["$ref"]
-      payload = { "type" => "object", "additionalProperties" => false, "properties" => properties }
-      payload["required"] = properties.keys unless method == "patch"
+      payload = method == "patch" ? specification.except("required") : specification
       row.fetch("properties")["payload"] = payload
       schema.replace(body)
     end

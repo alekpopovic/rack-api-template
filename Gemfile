@@ -13,6 +13,7 @@ gem "cgi"
 gem "actionpack"
 gem "puma", "~> 8.0.4"
 gem "dry-validation"
+gem "json_schemer", require: false
 gem "sidekiq"
 # Sidekiq 8.0.3 uses the positional timeout API removed in connection_pool 3.
 gem "connection_pool", "~> 2.5"
@@ -38,7 +39,6 @@ group :test do
   gem "rspec"
   gem "rack-test"
   gem "simplecov", require: false
-  gem "json_schemer", require: false
 end
 
 group :integrations, optional: true do

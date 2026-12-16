@@ -18,6 +18,12 @@ module Records
       end
 
       contract = self.class::CONTRACT
+      if contract.const_defined?(:FULL, false) && !contract::SCHEMA["properties"].empty?
+        schema = partial ? contract::PATCH : contract::FULL
+        unless schema.valid?(input.fetch("payload"))
+          raise RackApi::Errors::ValidationError, { payload: ["invalid fields or types"] }
+        end
+      end
       validate_fields(input.fetch("payload"), contract::FIELDS, partial) if contract.const_defined?(:FIELDS)
 
       # PostgreSQL JSONB cannot store a NUL character.

@@ -4,6 +4,7 @@ import {computed,ref,watch} from 'vue'
 import {VueFlow} from '@vue-flow/core'
 import {useProfile} from './profile'
 import {tables,types} from './schema'
+const choices=ref('')
 const p=useProfile(),name=ref(''),field=ref(''),kind=ref('string'),index=ref(false),error=ref('')
 const undo=ref<string[]>([]),redo=ref<string[]>([])
 let restoring=false
@@ -58,10 +59,11 @@ function connect({source,target}:{source:string,target:string}){
 <strong>{{t.name}}</strong> <button @click="change(()=>p.schema.splice(i,1))">Remove table</button>
 <p v-for="(f,j) in t.fields" :key="f.name">{{f.name}} · {{f.type}} {{f.index?'★':''}} <button @click="t.fields.splice(j,1)">Remove field</button></p>
 <div class="flex flex-wrap items-center gap-3">
+<label v-if="kind==='enum'">Enum values<input v-model="choices" placeholder="draft,active"></label>
 <label>Column<input v-model="field"></label>
 <label>Type<select v-model="kind"><option v-for="type in types" :key="type">{{type}}</option><option v-for="parent in p.schema.slice(0,i)" :key="parent.name" :value="parent.name">→ {{parent.name}}</option></select></label>
 <label><input type="checkbox" v-model="index"> Index</label>
-<button @click="change(()=>t.fields.push({name:field,type:kind,index}));field=''">Add column</button>
+<button @click="change(()=>t.fields.push({name:field,type:kind,index,values:choices.split(',').map(x=>x.trim())}));field=''">Add column</button>
 </div></article>
 </section>
 </template>
