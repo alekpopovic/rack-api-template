@@ -114,3 +114,21 @@ docker network connect "$name" "$name-api"
 sleep 2
 probe 200
 echo "Redis, PostgreSQL and network recovery passed"
+# Restore dependencies in two phases. A partial recovery must stay unready.
+docker stop -t 5 "$name-db" "$name-redis" >/dev/null
+probe 503
+docker start "$name-redis" >/dev/null
+for attempt in {1..20}; do
+  if docker exec "$name-redis" redis-cli ping 2>/dev/null | grep -q PONG; then break; fi
+  sleep 1
+done
+docker exec "$name-redis" redis-cli ping | grep -q PONG
+probe 503
+docker start "$name-db" >/dev/null
+for attempt in {1..20}; do
+  if probe 200 2>/dev/null; then break; fi
+  sleep 1
+done
+probe 200
+docker exec "$name-db" psql -U postgres -Atc "select count(*) from records" | grep -qx 25
+echo "Verified partial recovery and retained records"

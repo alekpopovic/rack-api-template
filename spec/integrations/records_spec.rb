@@ -710,6 +710,28 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(requests.map(&:value).sort).to(eq([200, 412, 412, 412]))
     end
 
+    it "recovers from a webhook timeout and 503 with the original event identity" do
+      require "faraday"
+      post path, JSON.generate(record)
+      id = db[:outbox_events].get(:id)
+      connection = double("Provider")
+      allow(Faraday).to(receive(:new).and_return(connection))
+      adapter = RackApi::Integrations::Webhook.new(url: "https://outage.example.invalid", secret: SecureRandom.hex(32))
+      attempts = []
+      allow(connection).to(receive(:post)) do |_, _, headers|
+        attempts << headers.fetch("Idempotency-Key")
+        raise Faraday::TimeoutError if attempts.size == 1
+
+        double(success?: attempts.size == 3, status: 503, headers: { "retry-after" => "1" })
+      end
+      3.times do
+        db[:outbox_events].update(available_at: Time.now - 1)
+        Outbox.new(db).dispatch(adapter)
+      end
+      expect(attempts).to(eq([id, id, id]))
+      expect(db[:delivery_attempts].order(:id).select_map(:outcome)).to(eq(["pending", "pending", "delivered"]))
+    end
+
     it "persists delivery failures, delays retries and supports replay with a stable ID" do
       post path, JSON.generate(record)
       id = db[:outbox_events].get(:id)
