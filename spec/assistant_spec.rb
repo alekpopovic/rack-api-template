@@ -18,6 +18,13 @@ RSpec.describe(RackApi::Assistant) do
     expect { assistant.project("Unknown") }.to(raise_error(ArgumentError))
   end
 
+  it "limits retrieval to repository guides and includes source references" do
+    assistant = described_class.new("demo")
+    expect(assistant).to(receive(:complete).once.and_return("Use the guide"))
+    expect(assistant.documentation("PostgreSQL")).to(include("docs/"))
+    expect(assistant.documentation("zzzzz123zzz")).to(eq("No matching documentation"))
+  end
+
   it "blocks raw logs and stops before inference when the budget is exhausted" do
     redis = double("Redis", call: 0)
     store = double("Store")
