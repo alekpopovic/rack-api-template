@@ -19,6 +19,11 @@ module Records
 
       contract = self.class::CONTRACT
       if contract.const_defined?(:FULL, false) && !contract::SCHEMA["properties"].empty?
+        unless partial
+          contract::SCHEMA.fetch("properties").each do |key, rule|
+            input["payload"][key] = rule["default"] if rule.key?("default") && !input["payload"].key?(key)
+          end
+        end
         schema = partial ? contract::PATCH : contract::FULL
         unless schema.valid?(input.fetch("payload"))
           raise RackApi::Errors::ValidationError, { payload: ["invalid fields or types"] }

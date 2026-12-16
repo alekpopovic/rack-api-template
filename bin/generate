@@ -191,10 +191,11 @@ when "resource"
   if ENV["DESIGN_FIELDS"] == "1"
     definitions = JSON.parse(File.read("config/.field-data"))
     properties = definitions.transform_values(&:first)
-    sample = definitions.transform_values(&:last)
+    sample = definitions.transform_values { |definition| definition[1] }
   end
   specification = { "type" => "object", "additionalProperties" => false, "properties" => properties }
-  specification["required"] = properties.keys unless properties.empty?
+  required = definitions ? definitions.select { |_, value| value[2] }.keys : properties.keys
+  specification["required"] = required unless required.empty?
   literal = ->(hash) { hash.empty? ? "{}" : "{ #{hash.inspect[1...-1]} }" }
   singular = ActiveSupport::Inflector.singularize(name)
   model = ActiveSupport::Inflector.camelize(singular)

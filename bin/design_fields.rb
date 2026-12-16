@@ -20,6 +20,12 @@ module DesignFields
       abort "Invalid field type" unless type == "string" || parents.include?(type)
       [{ "type" => "string" }, "sample"]
     end
-    [schema, example]
+    if field.key?("default")
+      require "json_schemer"
+      example = field["default"]
+      abort "Invalid default" unless JSONSchemer.schema(schema).valid?(example)
+      schema["default"] = example
+    end
+    [schema, example, field.fetch("required", true) && !field.key?("default")]
   end
 end

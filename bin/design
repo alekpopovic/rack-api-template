@@ -32,8 +32,8 @@ Dir.mktmpdir do |dir|
       system({ "DESIGN_FIELDS" => "1" }, RbConfig.ruby, "bin/generate", "crud", name, *args, exception: true)
       File.unlink("config/.field-data")
       migration = Dir["db/migrations/*_#{name}.rb"].max
-      indexes = fields.select { |f| f["index"] && !names.include?(f["type"]) }.map do |f|
-        "      index [:tenant_id, Sequel.lit(\"(payload ->> '#{f["name"]}')\")], name: :idx_#{name}_#{fields.index(f)}\n"
+      indexes = fields.select { |f| (f["index"] || f["unique"]) && !names.include?(f["type"]) }.map do |f|
+        "      index [:tenant_id, Sequel.lit(\"(payload ->> '#{f["name"]}')\")], unique: #{!!f["unique"]}, name: :idx_#{name}_#{fields.index(f)}\n"
       end
       fields.each do |field|
         indexes << "      unique [:tenant_id, :#{field.fetch("name")}]\n" if names.include?(field["type"]) && field["unique"]

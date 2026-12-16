@@ -4,6 +4,7 @@ import {computed,ref,watch} from 'vue'
 import {VueFlow} from '@vue-flow/core'
 import {useProfile} from './profile'
 import {tables,types} from './schema'
+const unique=ref(false),required=ref(true),fallback=ref('')
 const relation=ref('many-to-one'),link=ref('links')
 const choices=ref('')
 const p=useProfile(),name=ref(''),field=ref(''),kind=ref('string'),index=ref(false),error=ref('')
@@ -64,13 +65,16 @@ function connect({source,target}:{source:string,target:string}){
 <p role="alert">{{error}}</p>
 <article v-for="(t,i) in p.schema" :key="t.name" class="border-t py-3">
 <strong>{{t.name}}</strong> <button @click="change(()=>p.schema.splice(i,1))">Remove table</button>
-<p v-for="(f,j) in t.fields" :key="f.name">{{f.name}} · {{f.type}} {{f.index?'★':''}} <button @click="t.fields.splice(j,1)">Remove field</button></p>
+<p v-for="(f,j) in t.fields" :key="f.name">{{f.name}} · {{f.type}} {{f.index?'★':''}} {{f.unique?'unique':''}} {{f.required===false?'optional':'required'}} {{JSON.stringify(f.default)}} <button @click="t.fields.splice(j,1)">Remove field</button></p>
 <div class="flex flex-wrap items-center gap-3">
 <label v-if="kind==='enum'">Enum values<input v-model="choices" placeholder="draft,active"></label>
 <label>Column<input v-model="field"></label>
 <label>Type<select v-model="kind"><option v-for="type in types" :key="type">{{type}}</option><option v-for="parent in p.schema.slice(0,i)" :key="parent.name" :value="parent.name">→ {{parent.name}}</option></select></label>
 <label><input type="checkbox" v-model="index"> Index</label>
-<button @click="change(()=>t.fields.push({name:field,type:kind,index,values:choices.split(',').map(x=>x.trim())}));field=''">Add column</button>
+<label><input type="checkbox" v-model="unique"> Unique per tenant</label>
+<label><input type="checkbox" v-model="required"> Required</label>
+<label>Default JSON<input v-model="fallback" placeholder='e.g. "active"'></label>
+<button @click="change(()=>t.fields.push({name:field,type:kind,index,unique,required,...(fallback?{default:JSON.parse(fallback)}:{}),values:choices.split(',').map(x=>x.trim())}));field=''">Add column</button>
 </div></article>
 </section>
 </template>
