@@ -336,7 +336,6 @@ paths:
     get:
       summary: List records by insertion ID
       parameters:
-      - {in: query, name: facet, schema: {type: string, enum: [status, category]}}
       - {in: query, name: status, schema: {type: string, maxLength: 64}}
       - {in: query, name: category, schema: {type: string, maxLength: 64}}
       - in: query
@@ -1255,7 +1254,7 @@ paths:
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/RecordList"
+                "$ref": "#/components/schemas/RecordListV2"
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -2135,6 +2134,57 @@ components:
           additionalProperties: false
       additionalProperties: false
     RecordList:
+      type: object
+      required:
+      - data
+      - meta
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              external_id:
+                type: string
+                pattern: ^[a-zA-Z0-9_-]{1,128}$
+              payload: {}
+              lock_version:
+                type: integer
+                minimum: 1
+              created_at:
+                type: string
+                format: date-time
+              updated_at:
+                type: string
+                format: date-time
+              deleted_at:
+                type:
+                - 'null'
+                - string
+              included:
+                anyOf:
+                - $ref: '#/components/schemas/Record'
+                - type: 'null'
+            additionalProperties: false
+        meta:
+          type: object
+          required:
+          - request_id
+          - limit
+          - next_cursor
+          properties:
+            request_id:
+              type: string
+            limit:
+              type: integer
+              minimum: 1
+            next_cursor:
+              type:
+              - 'null'
+              - integer
+          additionalProperties: false
+      additionalProperties: false
+    RecordListV2:
       type: object
       required:
       - data

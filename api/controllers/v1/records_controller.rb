@@ -2,6 +2,7 @@
 
 module V1
   class RecordsController < ApplicationController
+    FACETS_ENABLED = false
     REPOSITORY = RecordRepository
     POLICY = ResourcePolicy
     SERIALIZER = RecordSerializer
@@ -14,6 +15,9 @@ module V1
       raise RackApi::Errors::ValidationError, query.errors.to_h if query.failure?
 
       options = { limit: 25 }.merge(query.to_h)
+      if options[:facet] && !self.class::FACETS_ENABLED
+        raise RackApi::Errors::ValidationError, { facet: ["requires API v2"] }
+      end
       fields = options.delete(:fields)&.split(",")&.map(&:to_sym)
       relation = options.delete(:include)
       scope = "#{self.class::REPOSITORY::RELATIONS[relation]}:read"

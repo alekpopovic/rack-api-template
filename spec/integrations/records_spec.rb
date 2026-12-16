@@ -59,10 +59,12 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       get "/api/v2/records?category=a&facet=status&limit=1&sort=desc"
       check(200)
       expect(json_body.dig("meta", "facets")).to(eq([{ "value" => "open", "count" => 2 }]))
-      get "#{path}?facet=private"
+      get "#{path}?facet=status"
+      check(422)
+      get "/api/v2/records?facet=private"
       check(422)
       header "Api-Key", "other" * 8
-      get "#{path}?facet=category"
+      get "/api/v2/records?facet=category"
       check(200)
       expect(json_body.dig("meta", "facets")).to(eq([]))
     end
