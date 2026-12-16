@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+mkdir -p tmp
+if [[ $1 == status ]]; then
+  ruby -rjson -e 'row = JSON.parse(File.readlines("tmp/dr.jsonl").last)
+    abort "Recovery verification failed or overdue" unless row["ok"] && Time.now.to_i - row.fetch("time") < Integer(ARGV.fetch(0))' "${2:-86400}"
+  exit
+fi
+[[ $1 == backup || $1 == verify ]] || exit 2
+: "${DR_PASSFILE:?Set private passphrase file}"
+[[ -s $DR_PASSFILE ]]
+work=$(mktemp -d)
+pg="dr-pg-$(openssl rand -hex 8)"
+redis="dr-redis-$(openssl rand -hex 8)"
+start=$(date +%s)
+age=0
+finish(){
+  code=$?
+  docker rm -fv "$pg" "$redis" >/dev/null 2>&1 || true
+  rm -r "$work"
+  ok=false
+  if (( code == 0 )); then ok=true; fi
+  printf '{"time":%s,"ok":%s,"snapshot_age":%s,"elapsed":%s}\n' "$(date +%s)" "$ok" "$age" "$SECONDS" >>tmp/dr.jsonl
+}
+trap finish EXIT
+export GNUPGHOME="$work/gnupg"
+mkdir -m700 "$GNUPGHOME"
+crypt=(gpg --quiet --batch --pinentry-mode loopback --passphrase-file "$DR_PASSFILE")
+if [[ $1 == backup ]]; then
+  : "${DR_TARGET:?Set archive directory}"
+  mkdir -p "$work/source/objects" "$DR_TARGET"
+  echo "$start" >"$work/source/time"
+  pg_dump -Fc --no-owner -f "$work/source/db.dump"
+  redis-cli -h "${DR_REDIS_HOST:-127.0.0.1}" -p "${DR_REDIS_PORT:-6379}" --rdb "$work/source/redis.rdb"
+  if [[ -n ${DR_OBJECT_BUCKET:-} ]]; then
+    aws s3 sync --only-show-errors "s3://$DR_OBJECT_BUCKET/" "$work/source/objects/"
+  fi
+  (cd "$work/source" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$work/checksums"
+  mv "$work/checksums" "$work/source/"
+  archive="$DR_TARGET/$start-$(openssl rand -hex 6).tar.gpg"
+  tar -C "$work/source" -cf - . | "${crypt[@]}" --symmetric --cipher-algo AES256 --output "$archive"
+  if [[ -n ${DR_COPY_BUCKET:-} ]]; then
+    aws s3 cp --only-show-errors "$archive" "s3://$DR_COPY_BUCKET/dr/$(basename "$archive")"
+    aws s3 cp --only-show-errors "s3://$DR_COPY_BUCKET/dr/$(basename "$archive")" "$work/copy"
+    cmp "$archive" "$work/copy"
+  fi
+  echo "$archive"
+else
+  archive=${2:?Specify backup file}
+fi
+mkdir "$work/check"
+"${crypt[@]}" --output "$work/verified.tar" --decrypt "$archive"
+tar --no-same-owner -C "$work/check" -xf "$work/verified.tar"
+(cd "$work/check" && sha256sum --quiet -c checksums)
+age=$((start - $(cat "$work/check/time")))
+export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+docker run -d --network none --name "$pg" -e POSTGRES_PASSWORD postgres:16.16-alpine >/dev/null
+for i in {1..60}; do
+  docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break
+  sleep 0.5
+done
+docker exec -i "$pg" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d postgres <"$work/check/db.dump"
+docker create --network none --name "$redis" redis:7.4-alpine >/dev/null
+docker cp "$work/check/redis.rdb" "$redis:/data/dump.rdb"
+docker start "$redis" >/dev/null
+for i in {1..60}; do
+  if docker exec "$redis" redis-cli ping | grep -q PONG; then
+    date -u +%FT%TZ >>tmp/recovery.log
+    exit 0
+  fi
+  sleep 0.5
+done
+exit 1

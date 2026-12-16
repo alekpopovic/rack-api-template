@@ -436,3 +436,9 @@ Use `RackApi::Cache.warm(tenant, keys, ttl: :auto, tags: ["catalog"]) { |key| lo
 Set SMS_FROM only for the [notifications](modules/notifications/README.md) SMS adapter.
 
 [AI](modules/ai/README.md) uses AI_BASE_URL, AI_MODEL, optional AI_EMBED_MODEL and AI_KEY, and AI_DAILY_BUDGET per tenant.
+
+### Encrypted recovery drills
+
+On a dedicated backup host, set libpq variables and REDISCLI_AUTH privately. Set DR_PASSFILE to a protected GPG passphrase file, DR_TARGET to a private archive directory, and DR_REDIS_HOST and DR_REDIS_PORT to a dedicated Redis instance. Optional DR_OBJECT_BUCKET snapshots current S3 objects with filesystem-safe keys. Use a separate DR_COPY_BUCKET for the remote encrypted copy. Keep both buckets distinct. Reserve space for plaintext staging and test restores. Use a compatible PG16 and Redis 7.4 source.
+
+Schedule `bin/recovery backup` daily and run `bin/recovery verify PATH` periodically for a trusted older archive. Each run validates checksums, restores PG and Redis in isolated containers, and records elapsed time and snapshot age on Backups. Monitor `bin/recovery status 90000` for errors or missed checks. These measurements include setup time and do not guarantee application RTO or transaction-level RPO. Configure separate retention and alert delivery.

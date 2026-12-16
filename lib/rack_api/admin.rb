@@ -170,6 +170,13 @@ module RackApi
       when "overview"
         return [overview(filters["minutes"])]
       when "backups"
+        history = File.join(ROOT, "tmp/dr.jsonl")
+        if File.file?(history)
+          return File.readlines(history).last(50).reverse.map do |line|
+            row = JSON.parse(line)
+            row.merge("overdue" => Time.now.to_i - row.fetch("time") > 86_400)
+          end
+        end
         file = File.join(ROOT, "tmp/recovery.log")
         return File.file?(file) ? File.readlines(file).last(50).reverse.map { |date| { verified_restore: date.strip } } : []
       when "files"
