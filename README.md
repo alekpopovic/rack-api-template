@@ -481,3 +481,7 @@ Run bin/project-builder with Python 3.11+ from the checkout. Open http://127.0.0
 ### Project commands
 
 From a generated project root use rack-api-template menu or pass add NAME, remove NAME, doctor, audit, dashboard, benchmark, backup, restore, deploy, or upgrade OLD NEW. Preview with --dry-run. Deploy and restore require --apply and the underlying tool's environment settings. Restore uses bin/db with a plain database dump. Verify encrypted backups with bin/recovery verify. For Bash use `eval "$(rack-api-template completion)"`.
+
+### Signed observer plugins
+
+Use bin/plugin pack NAME VERSION PATH [MODULE ...] with an external RSA PLUGIN_SIGNING_KEY. Distribute signed plugins/NAME/VERSION.json through a trusted registry. Review the code before installation. Set PLUGIN_VERIFY_KEY to a trusted public key path. Use bin/plugin list, install NAME VERSION, remove NAME or rollback NAME. Append --apply for changes. Restart processes after activation. Plugins execute as application code. Run bash spec/plugin.sh for an isolated signing and rollback test.

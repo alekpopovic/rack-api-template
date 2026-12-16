@@ -1,0 +1,59 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "openssl"
+require "fileutils"
+require_relative "../lib/rack_api/modules"
+
+apply = ARGV.delete("--apply")
+action, name, revision = ARGV
+registry = "plugins"
+if action == "list"
+  Dir["plugins/*/*.json"].sort.each { |file| puts file }
+  exit
+end
+abort "Invalid name" unless name&.match?(/\A[a-z][a-z0-9_]*\z/)
+dir = "#{registry}/#{name}"
+target = "config/plugins/#{name}.rb"
+previous = "#{dir}/previous.json"
+if action == "pack"
+  version = Gem::Version.new(revision)
+  source = File.read(ARGV.fetch(3))
+  payload = JSON.generate(name: name, version: version.to_s, ruby: ">= 4.0", modules: ARGV.drop(4), source: source)
+  key = OpenSSL::PKey.read(File.read(ENV.fetch("PLUGIN_SIGNING_KEY")))
+  FileUtils.mkdir_p(dir)
+  File.open("#{dir}/#{version}.json", "wx") do |file|
+    file.write(JSON.generate(payload: payload, signature: key.sign("SHA256", payload).unpack1("H*")))
+  end
+  exit
+end
+abort "Expected install, remove or rollback" unless %w[install remove rollback].include?(action)
+current = "#{dir}/current.json"
+if File.file?(target)
+  abort "Unmanaged or modified plugin" unless File.file?(current) && JSON.parse(JSON.parse(File.read(current)).fetch("payload")).fetch("source") == File.read(target)
+end
+unless action == "remove"
+  package = File.read(action == "rollback" ? previous : "#{dir}/#{Gem::Version.new(revision)}.json")
+  envelope = JSON.parse(package)
+  payload = envelope.fetch("payload")
+  key = OpenSSL::PKey.read(File.read(ENV.fetch("PLUGIN_VERIFY_KEY")))
+  abort "Signature invalid" unless key.verify("SHA256", [envelope.fetch("signature")].pack("H*"), payload)
+  spec = JSON.parse(payload)
+  abort "Incompatible package" unless spec.fetch("name") == name && Gem::Requirement.new(spec.fetch("ruby")).satisfied_by?(Gem::Version.new(RUBY_VERSION))
+  abort "Wrong version" if action == "install" && spec.fetch("version") != Gem::Version.new(revision).to_s
+  abort "Missing module" unless (spec.fetch("modules") - RackApi::Modules.new.enabled).empty?
+  RubyVM::InstructionSequence.compile(spec.fetch("source"))
+end
+puts "#{action} #{name} #{spec&.fetch("version")}"
+exit unless apply
+FileUtils.mkdir_p("config/plugins")
+FileUtils.cp(current, previous) if File.file?(current)
+if action == "remove"
+  File.unlink(target) if File.file?(target)
+  File.unlink(current) if File.file?(current)
+else
+  File.write("#{target}.new", spec.fetch("source"))
+  File.rename("#{target}.new", target)
+  File.write(current, package)
+end
