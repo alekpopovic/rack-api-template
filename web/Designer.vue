@@ -1,10 +1,25 @@
 <script setup lang="ts">
 import {readApi} from './import'
-import {computed,ref} from 'vue'
+import {computed,ref,watch} from 'vue'
 import {VueFlow} from '@vue-flow/core'
 import {useProfile} from './profile'
 import {tables,types} from './schema'
 const p=useProfile(),name=ref(''),field=ref(''),kind=ref('string'),index=ref(false),error=ref('')
+const undo=ref<string[]>([]),redo=ref<string[]>([])
+let restoring=false
+watch(()=>JSON.stringify(p.schema),(_,previous)=>{
+ if(restoring)return
+ undo.value=[...undo.value.slice(-49),previous]
+ redo.value=[]
+},{flush:'post'})
+async function travel(from:string[],to:string[]){
+ if(!from.length)return
+ restoring=true
+ to.push(JSON.stringify(p.schema))
+ p.schema=tables(JSON.parse(from.pop()!))
+ await Promise.resolve()
+ restoring=false
+}
 const nodes=computed(()=>p.schema.map((t,i)=>({id:t.name,label:t.name+' · '+t.fields.map(f=>f.name+(f.index?' ★':'')).join(', '),position:{x:i%3*200,y:Math.floor(i/3)*140}})))
 const edges=computed(()=>p.schema.flatMap(t=>t.fields.filter(f=>!types.includes(f.type)).map(f=>({id:t.name+'.'+f.name,source:t.name,target:f.type,label:f.name}))))
 function change(action:()=>void){
@@ -30,6 +45,8 @@ function connect({source,target}:{source:string,target:string}){
 <template>
 <section class="my-5">
 <h2>Database designer</h2>
+<button :disabled="!undo.length" @click="travel(undo,redo)">Undo</button>
+<button :disabled="!redo.length" @click="travel(redo,undo)">Redo</button>
 <label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi"></label>
 <p>Imports scalar properties and local references as required CRUD fields. Review names and constraints before generating. Custom operations are not imported.</p>
 <p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
