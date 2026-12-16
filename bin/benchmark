@@ -27,7 +27,7 @@ end
 mode = ENV.fetch("PROFILE", "cpu").to_sym
 abort "Select cpu or object" unless [:cpu, :object].include?(mode)
 before = GC.stat(:total_allocated_objects)
-StackProf.run(mode: mode, out: File.join(RackApi::ROOT, "tmp/profile-#{mode}.dump")) do
+StackProf.run(mode: mode, raw: true, out: File.join(RackApi::ROOT, "tmp/profile-#{mode}.dump")) do
   count.times { samples << elapsed(&request) * 1000 }
 end
 allocated = GC.stat(:total_allocated_objects) - before

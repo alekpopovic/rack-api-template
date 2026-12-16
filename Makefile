@@ -269,3 +269,8 @@ memory-soak:
 .PHONY: disk-usage resource-report cleanup-preview cleanup-project
 disk-usage resource-report cleanup-preview cleanup-project:
 	bin/resources $@
+
+.PHONY: flamegraph
+flamegraph:
+	PROFILE=cpu bundle exec bin/benchmark
+	bundle exec stackprof tmp/profile-cpu.dump --d3-flamegraph > tmp/flamegraph.html

@@ -1,0 +1,38 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "time"
+
+rate = Float(ARGV.fetch(0, "0"))
+abort "Set a non-negative price per busy hour" unless rate.finite? && rate >= 0
+summary = {}
+errors = []
+STDIN.each_line do |line|
+  row = begin
+    JSON.parse(line)
+  rescue JSON::ParserError
+    next
+  end
+  next unless row.is_a?(Hash) && row["event"] == "http_request"
+
+  route = row["operation"].to_s
+  route = "unmatched" unless route.match?(%r{\A[\w/]+#\w+\z})
+  item = summary[route] ||= { count: 0, ms: 0.0, allocations: 0, sql: 0, repeated: 0 }
+  item[:count] += 1
+  item[:ms] += row["duration_ms"].to_f
+  item[:allocations] += row["process_allocations"].to_i
+  item[:sql] += row["sql_queries"].to_i
+  item[:repeated] += 1 if row["repeated_selects"].to_i >= 8
+  if row["status"].to_i >= 500 && errors.size < 100
+    errors << row.slice("request_id", "trace_id", "timestamp", "status").transform_values { |value| value.to_s.gsub(/[^\w.:-]/, "")[0,64] }
+  end
+end
+puts "# Incident review", "", "## Observed traffic", "", "| Route | Requests | ms | Allocations | SQL | N+1 suspects | Estimated cost |",
+  "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+summary.each do |route, item|
+  puts "| #{route} | #{item[:count]} | #{item[:ms].round(2)} | #{item[:allocations]} | #{item[:sql]} | #{item[:repeated]} | #{(rate * item[:ms] / 3600000).round(6)} |"
+end
+puts "", "## Dependencies", "", "```mermaid", "graph LR"
+summary.each_with_index { |(route, item), i| puts "  R#{i}[\"#{route}\"] --> PostgreSQL" if item[:sql].positive? }
+puts "```", "", "## Error samples", errors.map { |row| "- #{row.values.join(' ')}" }, "", "## Impact", "", "## Cause", "", "## Actions and owners"

@@ -373,3 +373,7 @@ Drag parent IDs from Edges to the IDs field. For versioned definitions see spec/
 ## Local conversion
 
 Use Python 3.11+ with uv. Run `bin/convert-records input.xlsx tmp/import --gui` for Tk column mapping or pass `--id code --payload attributes` for cron. Use trusted files only. Preview prints the first row to a private terminal. Input is CSV, JSON array, XML records, XLSX or Parquet with external_id and JSON object payload. Output defaults to JSON for bin/transfer. Use --format for other formats. Completed chunks are reused for the same source, mapping and format. Retain the whole output directory between retries. Review errors.csv and the progress count before uploading. Duplicate detection keeps identifiers in memory. Schedule conversion separately from the transfer worker.
+
+## Incident review
+
+Run make flamegraph for the local example endpoint. Pipe JSON log lines to `bin/incident 0.25 >tmp/incident.md` for an operator report with bounded error samples, trace IDs and observed SQL edges. Match operations to metrics by controller and action. The argument is the cost per busy hour. Estimates sum request time including concurrency. Process-wide allocation deltas include overlapping work. Use single concurrency to isolate an endpoint. Treat reports as private and review before sharing.
