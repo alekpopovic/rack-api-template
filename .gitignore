@@ -26,3 +26,4 @@
 /tenant-*.jsonl
 **/.terraform/
 /web/node_modules/
+**/terraform.tfvars.json

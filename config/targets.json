@@ -1,0 +1,7 @@
+{
+  "compose": {"file":"compose.project.yaml","values":{"name":"PROJECT","services":{"api":{"restart":"unless-stopped"}}}},
+  "kubernetes": {"file":"ops/project-values.yaml","values":{"secretName":"PROJECT-env","replicas":2,"workerEnabled":false}},
+  "aws": {"file":"ops/terraform/aws/terraform.tfvars.json.example","values":{"nodes":2,"ami":"REPLACE","private_subnet":"REPLACE","security_groups":[],"hourly_node_cost":0}},
+  "digitalocean": {"file":"ops/terraform/digitalocean/terraform.tfvars.json.example","values":{"region":"fra1","nodes":2,"version_slug":"REPLACE","hourly_node_cost":0}},
+  "hetzner": {"file":"ops/terraform/hetzner/terraform.tfvars.json.example","values":{"server_type":"cx23","nodes":2,"network_id":0,"ssh_key":"REPLACE","hourly_node_cost":0}}
+}

@@ -509,3 +509,7 @@ Run `GUIDE_BASE=/guide/2.0.0/ INCLUDE_GUIDE=1 make site guide` with Ruby and Nod
 ### Slim projects
 
 Use `rack-api-template new sample --preset standard --slim` to keep only the selected modules and their transitive dependencies. This omits optional tool bundles, module-only dependencies and template-specific tests that require missing modules. The shared application Gemfile stays locked. Restore omitted modules from the template before enabling them. The full profile takes precedence over slim.
+
+### Browser builder
+
+Run `make builder` with Node 22+ and serve `tmp/site` over HTTP. Open `/builder/`. Both builders use `config/targets.json`. Add `-f compose.project.yaml` after the base Compose file or pass `-f ops/project-values.yaml` to Helm. For cloud deployments fill in the generated provider's `terraform.tfvars.json.example`, including network and pricing values, and rename it locally. Review the plan before provisioning. Credentials stay outside the archive.

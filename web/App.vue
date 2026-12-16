@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Architecture from "./Architecture.vue"
 import {ref} from 'vue'
-import {useProfile,flags,presets} from './profile'
+import {useProfile,flags,presets,deployments} from './profile'
 const profile=useProfile()
 const busy=ref(false),error=ref('')
 async function save(){
@@ -19,6 +19,7 @@ async function save(){
     <section>
       <label>Project name<input v-model="profile.name" required pattern="[a-z][a-z0-9\-]{0,47}"></label>
       <label>Preset<select v-model="profile.preset"><option v-for="(_,id) in presets" :key="id">{{id}}</option></select></label>
+      <label>Deployment<select v-model="profile.deployment"><option v-for="id in deployments" :key="id">{{id}}</option></select></label>
       <h2>Features</h2>
       <div class="grid grid-cols-2 gap-2">
         <label v-for="flag in flags" :key="flag" class="rounded-lg border border-slate-200 p-2">

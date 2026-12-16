@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 REGISTRY = json.loads((ROOT / "config/generator.json").read_text())
 PRESETS = sorted(REGISTRY["presets"], key=lambda key: key != "minimal")
 FEATURES = list(REGISTRY["modules"]) + REGISTRY["flags"]
+TARGETS = json.loads((ROOT / "config/targets.json").read_text())
 OPTIONS = dict(preset=PRESETS, ruby=[(ROOT / ".ruby-version").read_text().strip(), "4.0.9"],
-               deployment=["compose", "kubernetes", "aws", "hetzner", "digitalocean"],
+               deployment=list(TARGETS),
                ci=["none", "github"], license=["MIT", "MIT + NOTICE"])
 
 
@@ -50,6 +51,11 @@ def build(params):
         with (project / "LOCAL_SETUP.md").open("a") as guide:
             guide.write("\nFirst run bin/initialize-profile to generate private local settings.\n")
             guide.write("Selected deployment target is " + values["deployment"] + ". See ops/.\n")
+        target = TARGETS[values["deployment"]]
+        config = json.loads(json.dumps(target["values"]).replace("PROJECT", name))
+        if "workerEnabled" in config:
+            config["workerEnabled"] = bool({"sidekiq", "all"} & set(features + REGISTRY["presets"][values["preset"]]))
+        (project / target["file"]).write_text(json.dumps(config, indent=2) + "\n")
         if values["license"].endswith("NOTICE"):
             (project / "NOTICE").write_text(f"{name} uses the Rack API template. See LICENSE.\n")
         if values["ci"] == "github":
@@ -67,7 +73,6 @@ jobs:
       - run: bundle install && make check
 """)
         setup = project / "bin/initialize-profile"
-        import json
         setup.write_bytes((ROOT / "cli/rack-api-template").read_bytes())
         (project / "bin/profile.json").write_text(json.dumps(args))
         setup.chmod(0o755)

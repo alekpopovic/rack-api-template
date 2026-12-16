@@ -1,4 +1,6 @@
 import {defineStore} from 'pinia'
+import targets from '../config/targets.json'
+export const deployments=Object.keys(targets)
 import JSZip from 'jszip'
 import registry from '../config/generator.json'
 export const presets:Record<string,string[]> = registry.presets
@@ -7,7 +9,7 @@ export const flags = [...Object.keys(modules), ...registry.flags]
 const specs = import.meta.glob<{requires:string[]}>('../modules/*/module.json',{eager:true,import:'default'})
 export function dependencies(id:string){return specs['../modules/'+id+'/module.json'].requires}
 export const useProfile = defineStore('profile',{
-  state:()=>({name:'my-api',preset:'standard',extra:[] as string[]}),
+  state:()=>({name:'my-api',deployment:'compose' as keyof typeof targets,preset:'standard',extra:[] as string[]}),
   getters:{
     features:s=>Array.from(new Set([...presets[s.preset], ...s.extra])),
     active():string[]{
@@ -24,6 +26,10 @@ export const useProfile = defineStore('profile',{
       if(!response.ok)throw Error('Template unavailable')
       const zip=await JSZip.loadAsync(await response.arrayBuffer())
       const args=['new',this.name,'--preset',this.preset,...this.extra.map(flag=>'--'+flag)]
+      const target=targets[this.deployment]
+      const config=JSON.parse(JSON.stringify(target.values).replaceAll('PROJECT',this.name))
+      if('workerEnabled' in config)config.workerEnabled=this.features.some(x=>['sidekiq','all'].includes(x))
+      zip.file(target.file,JSON.stringify(config,null,2)+'\n')
       zip.file('bin/profile.json',JSON.stringify(args))
       zip.file('LOCAL_SETUP.md','# '+this.name+'\n\nRun bin/initialize-profile and bin/module doctor before starting.\n')
       if(this.features.includes('slim')&&!this.features.includes('all')){
