@@ -45,6 +45,15 @@ module RackApi
       [answer, *sources.map { |_, path, number, _| "#{path} ¶#{number + 1}" }].join("\n")
     end
 
+    def performance(metrics)
+      raise ArgumentError unless metrics.is_a?(Hash)
+
+      values = metrics.slice("requests", "p50_ms", "p95_ms", "p99_ms", "cpu_ms", "rss_kib", "allocations_per_request", "requests_per_second")
+      raise ArgumentError if values.empty? || !values.values.all? { |v| v.is_a?(Numeric) && v.finite? && v >= 0 }
+
+      complete("Review these aggregate in-process Ruby measurements. Suggest three hypotheses and repeatable checks. Avoid claims about production.", JSON.generate(values))
+    end
+
     def embed(text)
       reserve(text.bytesize + 16)
       response = client.post("embeddings", JSON.generate(input: text, model: ENV.fetch("AI_EMBED_MODEL")))

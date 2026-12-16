@@ -25,6 +25,13 @@ RSpec.describe(RackApi::Assistant) do
     expect(assistant.documentation("zzzzz123zzz")).to(eq("No matching documentation"))
   end
 
+  it "sends only numerical benchmark fields" do
+    assistant = described_class.new("demo")
+    expect(assistant).to(receive(:complete).with(anything, '{"p95_ms":4}').and_return("Check GC"))
+    expect(assistant.performance("p95_ms" => 4, "client" => "private")).to(eq("Check GC"))
+    expect { assistant.performance("p95_ms" => "text") }.to(raise_error(ArgumentError))
+  end
+
   it "blocks raw logs and stops before inference when the budget is exhausted" do
     redis = double("Redis", call: 0)
     store = double("Store")
