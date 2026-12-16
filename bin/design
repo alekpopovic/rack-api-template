@@ -35,6 +35,13 @@ Dir.mktmpdir do |dir|
       indexes = fields.select { |f| f["index"] && !names.include?(f["type"]) }.map do |f|
         "      index [:tenant_id, Sequel.lit(\"(payload ->> '#{f["name"]}')\")], name: :idx_#{name}_#{fields.index(f)}\n"
       end
+      fields.each do |field|
+        indexes << "      unique [:tenant_id, :#{field.fetch("name")}]\n" if names.include?(field["type"]) && field["unique"]
+      end
+      if table["join"]
+        abort "Expected two foreign keys" unless fields.size == 2 && fields.all? { |f| names.include?(f["type"]) }
+        indexes << "      unique [:tenant_id, :#{fields.first.fetch("name")}, :#{fields.last.fetch("name")}]\n"
+      end
       File.write(migration, File.read(migration).sub("      unique", indexes.join + "      unique"))
       names << name
     end

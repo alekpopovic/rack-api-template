@@ -4,6 +4,7 @@ import {computed,ref,watch} from 'vue'
 import {VueFlow} from '@vue-flow/core'
 import {useProfile} from './profile'
 import {tables,types} from './schema'
+const relation=ref('many-to-one'),link=ref('links')
 const choices=ref('')
 const p=useProfile(),name=ref(''),field=ref(''),kind=ref('string'),index=ref(false),error=ref('')
 const undo=ref<string[]>([]),redo=ref<string[]>([])
@@ -40,7 +41,11 @@ async function loadApi(event:Event){
  }catch{error.value='Use OpenAPI 3 object schemas with unique names and acyclic local references (up to 1 MiB).'}
 }
 function connect({source,target}:{source:string,target:string}){
- change(()=>p.schema.find(t=>t.name===source)!.fields.push({name:target+'_id',type:target,index:true}))
+ if(source===target)return
+ const reference=(type:string)=>({name:type+'_id',type,index:true,unique:relation.value==='one-to-one'})
+ if(relation.value==='many-to-many'){
+  change(()=>p.schema.push({name:link.value,join:true,fields:[reference(source),reference(target)]}))
+ }else change(()=>p.schema.find(t=>t.name===source)!.fields.push(reference(target)))
 }
 </script>
 <template>
@@ -51,6 +56,8 @@ function connect({source,target}:{source:string,target:string}){
 <label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi"></label>
 <p>Imports scalar properties and local references as required CRUD fields. Review names and constraints before generating. Custom operations are not imported.</p>
 <p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
+<label>Connection<select v-model="relation"><option>many-to-one</option><option>one-to-one</option><option>many-to-many</option></select></label>
+<label v-if="relation==='many-to-many'">Join table<input v-model="link"></label>
 <label>New table<input v-model="name" placeholder="products"></label>
 <button @click="change(()=>p.schema.push({name,fields:[]}));name=''">Add table</button>
 <div v-if="p.schema.length" class="h-64 bg-slate-50"><VueFlow id="schema" :nodes="nodes" :edges="edges" :zoom-on-scroll="false" @connect="connect"/></div>

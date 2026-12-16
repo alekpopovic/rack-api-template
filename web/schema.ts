@@ -1,5 +1,5 @@
-export type Field={name:string,type:string,index:boolean,values?:string[]}
-export type Table={name:string,fields:Field[]}
+export type Field={name:string,type:string,index:boolean,values?:string[],unique?:boolean}
+export type Table={name:string,fields:Field[],join?:boolean}
 export const types=['string','integer','decimal','boolean','uuid','date','datetime','json','enum','array']
 export const valid=(name:unknown):name is string=>typeof name==='string'&&/^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*$/.test(name)&&name.length<=32
 export function tables(input:unknown):Table[]{
@@ -16,9 +16,11 @@ export function tables(input:unknown):Table[]{
     if(!Array.isArray(f.values)||!f.values.length||f.values.some(x=>typeof x!=='string'||!x.length))throw Error()
     field.values=[...new Set(f.values)]
    }
+   if(f.unique===true)field.unique=true
    return field
   })
   names.add(t.name)
-  return {name:t.name,fields}
+  if(t.join&&(fields.length!==2||fields.some(f=>!names.has(f.type))))throw Error()
+  return {name:t.name,fields,...(t.join===true?{join:true}:{})}
  })
 }
