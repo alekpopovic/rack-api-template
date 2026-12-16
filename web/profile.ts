@@ -20,6 +20,21 @@ export const useProfile = defineStore('profile',{
     }
   },
   actions:{
+    serialize(){
+      const {name,preset,deployment,extra}=this
+      if(!/^[a-z][a-z0-9-]{0,47}$/.test(name))throw Error('Invalid name')
+      return JSON.stringify({name,preset,deployment,extra})
+    },
+    restore(raw:string){
+      if(raw.length>2048)throw Error()
+      const data=JSON.parse(raw)
+      if(!data || Object.keys(data).sort().join()!=='deployment,extra,name,preset'
+        || typeof data.name!=='string' || !/^[a-z][a-z0-9-]{0,47}$/.test(data.name)
+        || typeof data.preset!=='string' || !Object.hasOwn(presets,data.preset)
+        || !deployments.includes(data.deployment) || !Array.isArray(data.extra)
+        || data.extra.some((f:unknown)=>typeof f!=='string'||!flags.includes(f)))throw Error()
+      this.$patch({...data,extra:Array.from(new Set(data.extra))})
+    },
     async download(){
       if(!/^[a-z][a-z0-9-]{0,47}$/.test(this.name))throw Error('Invalid name')
       const response=await fetch('./template.zip')

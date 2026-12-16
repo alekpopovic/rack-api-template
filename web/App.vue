@@ -4,6 +4,30 @@ import {ref} from 'vue'
 import {useProfile,flags,presets,deployments} from './profile'
 const profile=useProfile()
 const busy=ref(false),error=ref('')
+function load(raw:string){
+  try{profile.restore(raw);error.value=''}catch{error.value='Invalid configuration'}
+}
+function share(){
+  try{location.hash=encodeURIComponent(profile.serialize());error.value='Copy the URL from the address bar.'}
+  catch{error.value='Invalid project name'}
+}
+async function upload(event:Event){
+  const file=(event.target as HTMLInputElement).files?.[0]
+  if(file)load(file.size<=2048?await file.text():'')
+}
+function exportFile(){
+  try{
+    const link=document.createElement('a')
+    link.href='data:application/json;charset=utf-8,'+encodeURIComponent(profile.serialize())
+    link.download='profile.json'
+    link.click()
+  }catch{error.value='Invalid project name'}
+}
+function readHash(){
+  if(location.hash)try{load(decodeURIComponent(location.hash.slice(1)))}catch{error.value='Invalid link'}
+}
+readHash()
+window.addEventListener('hashchange',readHash)
 async function save(){
   busy.value=true
   error.value=''
@@ -34,6 +58,11 @@ async function save(){
       <Architecture />
       <pre class="my-5 whitespace-pre-wrap break-words">rack-api-template new {{profile.name}} --preset {{profile.preset}} {{profile.extra.map(f=>'--'+f).join(' ')}}</pre>
       <button :disabled="busy">{{busy?'Building…':'Download ZIP'}}</button>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" @click="share">Share URL</button>
+        <button type="button" @click="exportFile">Export JSON</button>
+      </div>
+      <label class="mt-4 block">Import JSON<input type="file" accept=".json" @change="upload"></label>
       <p role="alert">{{error}}</p>
       <p class="mt-5">Unzip the archive and run <code>bin/initialize-profile</code> in its root. Private keys are generated locally.</p>
     </section>
