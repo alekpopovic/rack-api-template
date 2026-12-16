@@ -16,6 +16,19 @@ module RackApi
       @store = store
     end
 
+    def project(description)
+      raise ArgumentError unless description.bytesize.between?(1, 4096)
+
+      registry = JSON.parse(File.read(File.join(ROOT, "config/generator.json")))
+      presets = registry.fetch("presets").keys
+      flags = registry.fetch("modules").keys
+      answer = complete("Return only JSON with preset from #{presets.join(", ")} and extra array from #{flags.join(", ")}.", description)
+      result = JSON.parse(answer)
+      raise ArgumentError unless result.is_a?(Hash) && presets.include?(result["preset"]) && result["extra"].is_a?(Array) && (result["extra"] - flags).empty?
+
+      { name: "my-api", deployment: "compose", preset: result["preset"], extra: result["extra"].uniq }
+    end
+
     def embed(text)
       reserve(text.bytesize + 16)
       response = client.post("embeddings", JSON.generate(input: text, model: ENV.fetch("AI_EMBED_MODEL")))
@@ -93,6 +106,29 @@ module RackApi
 
     private
 
+    def complete(instruction, data)
+      provider = ENV.fetch("AI_PROVIDER", "openai")
+      raise ArgumentError unless %w[anthropic ollama openai].include?(provider)
+      anthropic = provider == "anthropic"
+      messages = [{ role: "user", content: data }]
+      params = { model: ENV.fetch("AI_MODEL"), max_tokens: 1024, messages: messages }
+      if anthropic
+        params[:system] = instruction
+      else
+        messages.unshift(role: "system", content: instruction)
+      end
+      payload = JSON.generate(params)
+      reserve(payload.bytesize + 1024)
+      response = client.post(anthropic ? "messages" : "chat/completions", payload)
+      raise IOError unless response.success?
+
+      body = JSON.parse(response.body)
+      text = anthropic ? body.dig("content", 0, "text") : body.dig("choices", 0, "message", "content")
+      raise IOError unless text.is_a?(String)
+
+      text
+    end
+
     def reserve(tokens)
       key = JSON.generate([RackApi.settings.app_name, @tenant, "ai", Time.now.utc.strftime("%F")])
       limit = Integer(ENV.fetch("AI_DAILY_BUDGET"))
@@ -102,6 +138,10 @@ module RackApi
 
     def client
       require "faraday" unless @client
+      if ENV["AI_PROVIDER"] == "anthropic"
+        return @client ||= Faraday.new(url: ENV.fetch("AI_BASE_URL"), request: { timeout: 30, open_timeout: 3 },
+          headers: { "Content-Type" => "application/json", "x-api-key" => ENV.fetch("AI_KEY"), "anthropic-version" => "2023-06-01" })
+      end
       @client ||= Faraday.new(url: ENV.fetch("AI_BASE_URL"), request: { timeout: 30, open_timeout: 3 },
         headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{ENV.fetch("AI_KEY", "local")}" })
     end

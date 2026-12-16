@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../config/boot"
+abort "Enable the ai module first" unless defined?(RackApi::Assistant)
+tenant, command = ARGV
+abort "Expected tenant and operation" unless tenant&.match?(/\A[\w-]{1,64}\z/) && [nil, tenant].include?(RackApi.settings.dedicated_tenant)
+assistant = RackApi::Assistant.new(tenant)
+begin
+  case command
+  when "project" then puts JSON.pretty_generate(assistant.project(STDIN.read(4097).to_s.strip))
+  else abort "Unknown operation"
+  end
+rescue StandardError => e
+  abort "Assistant failed (#{e.class}). Check input, provider, limits and Redis."
+end
