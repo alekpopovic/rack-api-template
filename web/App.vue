@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Architecture from "./Architecture.vue"
 import {ref} from 'vue'
 import {useProfile,flags,presets} from './profile'
 const profile=useProfile()
@@ -29,6 +30,7 @@ async function save(){
     <section>
       <h2 aria-live="polite">{{profile.active.length}} modules</h2>
       <p>{{profile.active.join(' · ') || 'Core only'}}</p>
+      <Architecture />
       <pre class="my-5 whitespace-pre-wrap break-words">rack-api-template new {{profile.name}} --preset {{profile.preset}} {{profile.extra.map(f=>'--'+f).join(' ')}}</pre>
       <button :disabled="busy">{{busy?'Building…':'Download ZIP'}}</button>
       <p role="alert">{{error}}</p>
