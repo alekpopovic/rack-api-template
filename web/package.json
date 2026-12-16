@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "@vue-flow/core": "^1.48.2",
+    "jszip": "^3.10.2",
+    "pinia": "^3.0.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vue": "^3.5.47",
+    "vue-tsc": "^3.4.2"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build"
+  }
+}

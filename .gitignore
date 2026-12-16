@@ -25,3 +25,4 @@
 /clients/
 /tenant-*.jsonl
 **/.terraform/
+/web/node_modules/

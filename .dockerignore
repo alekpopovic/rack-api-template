@@ -68,3 +68,4 @@ bin/upgrade-template
 bin/test-upgrade
 bin/compare-manifests
 bin/check-deploy
+web

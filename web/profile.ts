@@ -1,0 +1,46 @@
+import {defineStore} from 'pinia'
+import JSZip from 'jszip'
+import registry from '../config/generator.json'
+export const presets:Record<string,string[]> = registry.presets
+export const modules:Record<string,string> = registry.modules
+export const flags = [...Object.keys(modules), ...registry.flags]
+const specs = import.meta.glob<{requires:string[]}>('../modules/*/module.json',{eager:true,import:'default'})
+export function dependencies(id:string){return specs['../modules/'+id+'/module.json'].requires}
+export const useProfile = defineStore('profile',{
+  state:()=>({name:'my-api',preset:'standard',extra:[] as string[]}),
+  getters:{
+    features:s=>Array.from(new Set([...presets[s.preset], ...s.extra])),
+    active():string[]{
+      const result=new Set<string>()
+      const visit=(id:string)=>{if(!id || result.has(id))return; result.add(id); dependencies(id).forEach(visit)}
+      this.features.forEach(flag=>visit(modules[flag]))
+      return [...result].sort()
+    }
+  },
+  actions:{
+    async download(){
+      if(!/^[a-z][a-z0-9-]{0,47}$/.test(this.name))throw Error('Invalid name')
+      const response=await fetch('./template.zip')
+      if(!response.ok)throw Error('Template unavailable')
+      const zip=await JSZip.loadAsync(await response.arrayBuffer())
+      const args=['new',this.name,'--preset',this.preset,...this.extra.map(flag=>'--'+flag)]
+      zip.file('bin/profile.json',JSON.stringify(args))
+      zip.file('LOCAL_SETUP.md','# '+this.name+'\n\nRun bin/initialize-profile and bin/module doctor before starting.\n')
+      if(this.features.includes('slim')&&!this.features.includes('all')){
+        const omitted=Object.values(modules).filter(id=>!this.active.includes(id))
+        omitted.forEach(id=>zip.remove('modules/'+id))
+        zip.remove('ops/quality')
+        zip.file('config/omitted.json',JSON.stringify(omitted))
+      }
+      const output=new JSZip()
+      const root=output.folder(this.name)!
+      zip.forEach((path,file)=>{if(!file.dir)root.file(path,file.async('uint8array'),{unixPermissions:file.unixPermissions || 0o100644})})
+      const blob=await output.generateAsync({type:'blob',platform:'UNIX',compression:'DEFLATE'})
+      const link=document.createElement('a')
+      link.download=this.name+'.zip'
+      link.href=URL.createObjectURL(blob)
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    }
+  }
+})

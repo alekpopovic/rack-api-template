@@ -286,3 +286,9 @@ guide:
 	npm install --prefix tmp/press --no-fund --no-audit --ignore-scripts vitepress@1.6.4
 	ruby bin/guide
 	tmp/press/node_modules/.bin/vitepress build tmp/press/guide --outDir "$$PWD/tmp/site/guide/$$(ruby -ryaml -e 'puts YAML.safe_load_file("docs/openapi.yaml").dig("info","version")')"
+
+.PHONY: builder
+builder:
+	npm ci --prefix web --ignore-scripts --no-audit --no-fund
+	npm run --prefix web build
+	bin/builder-assets
