@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Coverage floor](https://img.shields.io/badge/coverage%20minimum-95%25-brightgreen)](spec/spec_helper.rb)
 
-[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Roadmap](ROADMAP.md) · [Plan razvoja na srpskom](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
 Ruby 4, Rack, Action Controller, dry-validation, Sidekiq and Redis.
 This template includes versioned and legacy endpoints, JSON errors, structured logs

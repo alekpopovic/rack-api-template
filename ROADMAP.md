@@ -1,5 +1,7 @@
 # Roadmap
 
+See the [prioritized development plan in Serbian](docs/roadmap.md) for upcoming work and acceptance checks.
+
 The [operations profile](docs/platform.md) includes tenant-aware jobs, signed
 events, queue-depth scaling, monthly archives and isolated recovery drills.
 See [the changelog](CHANGELOG.md) for the changes in this version.
