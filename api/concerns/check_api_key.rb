@@ -55,7 +55,14 @@ module CheckApiKey
       request.set_header("rack_api.scopes", claims["scope"].to_s.split)
       request.set_header("rack_api.subject", [claims.fetch("iss"), claims.fetch("sub")])
     end
-    settings.plan(client)&.charge(settings.app_name)
+    if (subject = request.get_header("rack_api.subject"))
+      traffic.limit!(settings, "subject", JSON.generate([client, subject]), settings.subject_limit)
+    end
+    plan = settings.plan(client)
+    if plan
+      traffic.limit!(settings, "tier", client, settings.tier_limits.fetch(plan.tier, 0))
+      plan.charge(settings.app_name)
+    end
     RackApi::Deadline.remaining(request.env)
   end
 end

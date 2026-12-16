@@ -7,7 +7,7 @@ module RackApi
     attr_reader :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
       :db_pool, :worker_pool, :statement_timeout, :lock_timeout, :cache_url, :cache_ttl
     attr_reader :deprecation, :sunset, :records_enabled, :outbox_enabled, :retention_days
-    attr_reader :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
+    attr_reader :subject_limit, :tier_limits, :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
     attr_reader :environment, :app_name, :log_level, :port, :min_threads,
       :max_threads, :web_concurrency, :sidekiq_concurrency, :sidekiq_timeout,
       :redis_options, :max_request_bytes, :cors_origins
@@ -129,6 +129,8 @@ module RackApi
         @deprecation = "@#{start.to_i}"
         @sunset = finish.httpdate
       end
+      @subject_limit = integer("RATE_LIMIT_SUBJECT", 0, 0..1_000_000)
+      @tier_limits = limits("RATE_LIMIT_TIERS")
       @ip_limit = integer("RATE_LIMIT_IP", 0, 0..1_000_000)
       @client_limit = integer("RATE_LIMIT_CLIENT", 0, 0..1_000_000)
       @timeout_ms = integer("REQUEST_TIMEOUT_MS", 15_000, 100..120_000)

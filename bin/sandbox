@@ -1,0 +1,52 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "rackup"
+require "yaml"
+require "json"
+
+class Sandbox
+  def initialize
+    @doc = YAML.safe_load_file("docs/openapi.yaml")
+    @routes = @doc.fetch("paths").map do |path, entry|
+      pattern = path.split("/").map { |part| part.start_with?("{") ? "[^/]+" : Regexp.escape(part) }.join("/")
+      [/\A#{pattern}\z/,entry]
+    end
+  end
+
+  def sample(schema, depth = 0)
+    return if depth > 12 || !schema.is_a?(Hash)
+    if schema["$ref"]
+      return sample(@doc.dig(*schema["$ref"].split("/").drop(1)), depth + 1)
+    end
+    %w[example const default].each { |field| return schema[field] if schema.key?(field) }
+    return schema["enum"].first if schema["enum"]
+    return sample(schema["oneOf"].first, depth+1) if schema["oneOf"]
+    case schema["type"]
+    when "integer","number" then schema.fetch("minimum", 1)
+    when "boolean" then true
+    when "array" then [sample(schema["items"],depth+1)]
+    when "string" then "sample"
+    else schema.fetch("properties",{}).transform_values { |item| sample(item,depth+1) }
+    end
+  end
+
+  def call(env)
+    route = @routes.find { |pattern, _| pattern.match?(env["PATH_INFO"]) }
+    responses = route&.last&.dig(env["REQUEST_METHOD"].downcase, "responses") || {}
+    code = responses.keys.find { |key| key.start_with?("2") }
+    return [404, {}, []] unless code
+    return [204, {}, []] if code=="204"
+    response = responses[code]
+    response = @doc.dig(*response["$ref"].split("/").drop(1)) if response["$ref"]
+    [code.to_i, {"content-type"=>"application/json","x-sandbox"=>"true"},
+      [JSON.generate(sample(response.dig("content","application/json","schema")))]]
+  end
+end
+
+if ARGV.first == "--simulate"
+  code, _, body = Sandbox.new.call("REQUEST_METHOD"=>ARGV.fetch(1).upcase,"PATH_INFO"=>ARGV.fetch(2))
+  puts code, body
+  exit(code==404 ? 1 : 0)
+end
+Rackup::Server.start(app: Sandbox.new, Host: "127.0.0.1", Port: 4570, server: "puma")

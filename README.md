@@ -485,3 +485,7 @@ From a generated project root use rack-api-template menu or pass add NAME, remov
 ### Signed observer plugins
 
 Use bin/plugin pack NAME VERSION PATH [MODULE ...] with an external RSA PLUGIN_SIGNING_KEY. Distribute signed plugins/NAME/VERSION.json through a trusted registry. Review the code before installation. Set PLUGIN_VERIFY_KEY to a trusted public key path. Use bin/plugin list, install NAME VERSION, remove NAME or rollback NAME. Append --apply for changes. Restart processes after activation. Plugins execute as application code. Run bash spec/plugin.sh for an isolated signing and rollback test.
+
+### API sandbox and traffic
+
+Run bundle exec bin/sandbox for a loopback OpenAPI mock on port 4570. Try bundle exec bin/sandbox --simulate GET /health/live. Synthetic examples approximate response shapes without validation, storage or authentication. RATE_LIMIT_SUBJECT limits verified OIDC users within a tenant per minute. RATE_LIMIT_TIERS maps plan names to per-tenant requests per minute. Zero disables a limit. Existing V1_DEPRECATION and V1_SUNSET apply to versioned routes. Review contract changes with make breaking BASE_REF=REF.
