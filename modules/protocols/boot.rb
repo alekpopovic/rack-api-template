@@ -12,7 +12,15 @@ module V1
       settings = request.env.fetch("rack_api.settings")
       result = RackApi::Database.resource(settings, tenant, read: true) do |db|
         repo = RecordRepository.new(db, tenant: tenant, settings: settings)
-        Protocols::Schema.execute(query, context: { repository: repo }).to_h
+        access = request.env.fetch("rack_api.key")
+        scopes = request.env["rack_api.scopes"]
+        context = { repository: repo }
+        if settings.realtime_key && access.allowed?("realtime:read") && (!scopes || scopes.include?("realtime:read"))
+          subject = request.env["rack_api.subject"] || access.id
+          context[:notification_token] = -> { RackApi::Realtime.new(tenant, subject).issue(settings.realtime_key).fetch(:token) }
+        end
+        response.set_header("Cache-Control", "no-store")
+        Protocols::Schema.execute(query, context: context).to_h
       end
       render(json: result)
     end

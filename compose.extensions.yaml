@@ -1,0 +1,36 @@
+x-endpoints: &endpoints
+  MEILI_URL: http://search:7700
+  AI_BASE_URL: http://ollama:11434/v1/
+services:
+  api:
+    environment: *endpoints
+  sidekiq:
+    environment: *endpoints
+  search:
+    image: getmeili/meilisearch:v1.15.2
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_KEY:?Supply a dedicated search key}
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_ENV: production
+    volumes: ["search-data:/meili_data"]
+    mem_limit: 768m
+    cpus: 1
+  vectors:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: ${VECTOR_PASSWORD:?Supply a dedicated database password}
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+      - ./modules/ai/documents.sql:/docker-entrypoint-initdb.d/documents.sql:ro
+    mem_limit: 512m
+    cpus: 1
+  ollama:
+    profiles: [models]
+    image: ollama/ollama:0.11.4
+    volumes: ["model-data:/root/.ollama"]
+    mem_limit: 6g
+    cpus: 4
+volumes:
+  vector-data:
+  search-data:
+  model-data:

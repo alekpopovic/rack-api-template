@@ -26,8 +26,27 @@ module Protocols
     end
   end
 
+  class Subscription < GraphQL::Schema::Object
+    field :notifications, String, null: true
+
+    def notifications
+      issuer = context[:notification_token]
+      raise GraphQL::ExecutionError, "Realtime access required" unless issuer
+
+      issuer.call
+    end
+  end
+
+  class CentrifugoSubscriptions < GraphQL::Subscriptions
+    def write_subscription(query, _events)
+      query.context.response_extensions["transport"] = "centrifugo"
+    end
+  end
+
   class Schema < GraphQL::Schema
     query(Query)
+    subscription(Subscription)
+    use(CentrifugoSubscriptions)
     use(GraphQL::Dataloader)
     complexity_cost_calculation_mode(:future)
     max_depth(6)

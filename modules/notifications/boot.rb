@@ -51,6 +51,15 @@ module RackApi
         template.gsub("{{message}}") { ERB::Util.html_escape(text) }
       end
 
+      def browser(subscription)
+        require "open3"
+        lambda do |user, text|
+          data = JSON.generate(subscription: subscription.call(user), text: text)
+          _, _, status = Open3.capture3("uv", "run", File.join(__dir__, "push.py"), stdin_data: data)
+          raise IOError unless status.success?
+        end
+      end
+
       def provider(channel, client, path, recipient)
         lambda do |user, text|
           to = recipient.call(user)

@@ -465,3 +465,9 @@ Run `rack-api-template new my-app --preset standard`. Add feature flags to exten
 Run bin/check-presets in the source repository to verify all eight generated configurations. External services require their own provisioning.
 
 On the Modules page, select modules and download modules.json with resolved dependencies. Review the diff, place it under config/, run bin/module validate and bin/module doctor, then migrate and restart. The notification editor exports a local HTML template and shows the substituted source as plain text.
+
+### Optional local extensions
+
+Set MEILI_KEY and VECTOR_PASSWORD privately, then layer compose.extensions.yaml over compose.yaml. Use the models profile for Ollama and pull the configured models only on a host with sufficient space. Run bin/test-extensions on Linux to exercise disposable search and vector services. The protocols module accepts `subscription { notifications }` with realtime:read and graph:create grants. Pass the returned short-lived token to Centrifugo for delivery. The gRPC bridge supports Live, Check and Watch.
+
+RackApi::Notifications.browser accepts a verified per-user subscription lookup. Configure PUSH_HOSTS with trusted provider names, VAPID_KEY_FILE with a private PEM path and VAPID_SUBJECT with the sender contact URI. Install uv on the sender. For rotating credentials, reuse Runtime::Vault and construct the provider client from the reader on each send. Vault remains responsible for issuing secrets.

@@ -2,6 +2,8 @@ syntax = "proto3";
 package internal;
 service Status {
   rpc Check (Probe) returns (Result);
+  rpc Live (Probe) returns (Result);
+  rpc Watch (Probe) returns (stream Result);
 }
 message Probe {}
 message Result { bool ready = 1; }

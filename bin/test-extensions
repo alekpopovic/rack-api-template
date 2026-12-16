@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export MEILI_KEY=$(openssl rand -hex 32) VECTOR_PASSWORD=$(openssl rand -hex 32)
+project="ext-$(openssl rand -hex 5)"
+stack=(docker compose -p "$project" -f compose.yaml -f compose.extensions.yaml)
+trap '"${stack[@]}" down -v' EXIT
+"${stack[@]}" up -d search vectors
+url=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${stack[@]}" ps -q search)")
+export MEILI_URL="http://$url:7700"
+for i in {1..60}; do
+  if curl -fs "$MEILI_URL/health" >/dev/null && "${stack[@]}" exec -T vectors pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+  sleep 1
+done
+"${stack[@]}" exec -T vectors psql -U postgres -v ON_ERROR_STOP=1 -c "INSERT INTO ai_documents(tenant,excerpt,embedding) VALUES ('demo','sample','[1,2]'); SELECT embedding <=> '[1,2]'::vector FROM ai_documents;"
+BUNDLE_WITH=integrations RACK_ENV=test bundle exec ruby -r ./config/boot -r ./modules/search/boot <<'RUBY'
+index = RackApi::Search.new("test")
+index.rebuild([{id: 1, external_id: "keyboard"}])
+50.times do
+  hits = index.send(:send_json, :post, "/search", q: "keyboad").fetch("hits")
+  exit 0 if hits.first&.fetch("external_id") == "keyboard"
+  sleep 0.2
+end
+abort "Indexing timed out"
+RUBY

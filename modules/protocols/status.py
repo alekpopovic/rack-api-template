@@ -4,6 +4,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
+import time
 import grpc
 import sys
 import tempfile
@@ -21,9 +22,20 @@ with tempfile.TemporaryDirectory() as out:
 
 
 class Status(api.StatusServicer):
+    def Live(self, request, context):
+        return self.probe("live")
+
+    def Watch(self, request, context):
+        while context.is_active():
+            yield self.probe("ready")
+            time.sleep(5)
+
     def Check(self, request, context):
+        return self.probe("ready")
+
+    def probe(self, kind):
         try:
-            with urlopen("http://127.0.0.1:3000/health/ready", timeout=2) as response:
+            with urlopen("http://127.0.0.1:3000/health/" + kind, timeout=2) as response:
                 return messages.Result(ready=response.status == 200)
         except OSError:
             return messages.Result(ready=False)
@@ -37,7 +49,12 @@ if __name__ == "__main__":
     server.start()
     if test:
         with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
-            print(api.StatusStub(channel).Check(messages.Probe(), timeout=4))
+            stub = api.StatusStub(channel)
+            assert stub.Live(messages.Probe(), timeout=4).ready
+            assert stub.Check(messages.Probe(), timeout=4).ready
+            stream = stub.Watch(messages.Probe(), timeout=7)
+            assert next(stream).ready
+            stream.cancel()
         server.stop(0).wait()
     else:
         server.wait_for_termination()
