@@ -4,6 +4,7 @@
 require_relative "../config/boot"
 action, tenant = ARGV
 abort "Usage: bin/tenant summary|export|purge TENANT" unless %w[summary export purge].include?(action) && tenant&.match?(/\A[\w-]{1,64}\z/)
+abort "Tenant mismatch" if RackApi.settings.dedicated_tenant && tenant != RackApi.settings.dedicated_tenant
 db = RackApi::Database.writer
 db.transaction(isolation: :repeatable) do
   db.get(Sequel.function(:set_config, "rack.tenant", tenant, true))

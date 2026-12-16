@@ -497,3 +497,7 @@ With ai installed and admin writes enabled, Alerts streams aggregate diagnostic 
 Append -f ops/observability.yaml after ops/compose.yaml in a Linux stack using API port 3000. Prometheus checks liveness and readiness, infrastructure metrics and disk pressure. Alertmanager groups alerts locally. Configure a receiver separately for delivery. Pyroscope accepts profiles on port 4040 inside the network. Configure an application profiler before expecting data. Node Exporter and cAdvisor have read-only host mounts. Use only on dedicated trusted hosts.
 
 Schedule bin/slo to track incidents, supply DEPLOY_REVISION as a Git SHA and optional MAINTENANCE_FROM and MAINTENANCE_UNTIL ISO timestamps. Subscribe via tmp/status/feed.xml. Publish only tmp/status. Private P1/P2 timelines, metric snapshots and postmortem drafts are in tmp/incidents.
+
+### Dedicated tenants
+
+Run bin/onboard shop schema shop.example.org 200 or select database. Review the private SQL, env and Helm override in tmp/tenants/shop. Provide a separate login secret, matching DATABASE_URL, Redis instance and per-client credentials for every deployment. Use the configured DEDICATED_SCHEMA on all API and worker connections. Grant access only to that schema. Search paths alone do not enforce access control. Run migrations with its owner. For migration stop writes, use pg_dump -Fc -n tenant_shop with private libpq settings, restore to a fresh target with pg_restore --exit-on-error --no-owner and verify counts before switching the domain. For separate databases omit -n.

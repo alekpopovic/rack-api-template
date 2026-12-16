@@ -19,6 +19,7 @@ module RackApi
         settings = RackApi.settings
         size = Sidekiq.server? ? settings.worker_pool : settings.db_pool
         variables = { statement_timeout: settings.statement_timeout, lock_timeout: settings.lock_timeout }
+        options[:search_path] = settings.dedicated_schema if settings.dedicated_schema
         db = Sequel.connect(url, max_connections: size, connect_timeout: 3, variables: variables, logger: Counter.new, **options)
         db.extension(:pg_json)
         db.extend(SqlTracing)

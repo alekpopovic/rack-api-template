@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "fileutils"
+require "yaml"
+tenant, mode, domain, rate = ARGV
+abort "Use TENANT schema|database DOMAIN LIMIT" unless tenant&.match?(/\A[a-z][a-z0-9]{1,32}\z/) && %w[schema database].include?(mode)
+abort "Invalid host" unless domain&.match?(/\A[a-z0-9][a-z0-9.-]+\.[a-z]{2,}\z/) && !domain.include?("..")
+limit = Integer(rate || "100")
+abort "Invalid limit" unless limit.between?(1, 1_000_000)
+File.umask(0o077)
+root = "tmp/tenants/#{tenant}"
+FileUtils.mkdir_p("tmp/tenants")
+Dir.mkdir(root)
+settings = { APP_NAME: tenant, DEDICATED_TENANT:tenant, RATE_LIMIT_CLIENT:limit, RECORDS_ENABLED:true }
+settings[:DEDICATED_SCHEMA] = "tenant_#{tenant}" if mode=="schema"
+File.write("#{root}/environment",settings.map { |k,v| "#{k}=#{v}\n" }.join)
+File.write("#{root}/values.yaml", YAML.dump("secretName"=>"#{tenant}-env","ingress"=>{"enabled"=>true,"host"=>domain}))
+ddl = mode=="schema" ? "CREATE SCHEMA tenant_#{tenant} AUTHORIZATION app_#{tenant};" : "CREATE DATABASE tenant_#{tenant} OWNER app_#{tenant};"
+File.write("#{root}/provision.sql", "CREATE ROLE app_#{tenant} LOGIN;\n#{ddl}\n")
+puts root

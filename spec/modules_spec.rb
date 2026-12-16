@@ -29,3 +29,11 @@ RSpec.describe(RackApi::Modules) do
     end
   end
 end
+
+RSpec.describe("Dedicated schemas") do
+  it "requires a tenant and limits schema identifiers" do
+    expect { settings_for("DEDICATED_SCHEMA" => "tenant_demo") }.to(raise_error(ArgumentError))
+    expect { settings_for("DEDICATED_TENANT" => "demo", "DEDICATED_SCHEMA" => "public") }.to(raise_error(ArgumentError))
+    expect(settings_for("DEDICATED_TENANT" => "demo", "DEDICATED_SCHEMA" => "tenant_demo").dedicated_schema).to(eq("tenant_demo"))
+  end
+end
