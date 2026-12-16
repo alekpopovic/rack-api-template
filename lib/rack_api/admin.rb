@@ -69,6 +69,10 @@ module RackApi
         end
       end
       writable = @settings.admin_write && @settings.database_enabled? && env["operator.role"] == "admin"
+      report_key = "#{@settings.app_name}:report:#{Digest::SHA256.hexdigest(actor)}"
+      if page == "audit" && request.get? && request.GET["report"] == "latest"
+        return export(JSON.parse(Cache.redis("GET", report_key) || "[]"))
+      end
       if page == "preferences"
         key = "#{@settings.app_name}:admin:#{Digest::SHA256.hexdigest(actor)}"
         return reply(200, language: Cache.redis("GET", key)) if request.get?
@@ -85,6 +89,15 @@ module RackApi
 
         input = parameters(request)
         return reply(403, error: "Forbidden") unless Rack::Utils.secure_compare(input.delete("csrf").to_s, csrf)
+        if page == "audit" && input["action"] == "report"
+          args = input.values_at("tenant", "group", "days")
+          AuditReportJob.validate(*args, @settings)
+          delay = Integer(input.fetch("delay"))
+          raise ArgumentError unless delay.between?(1, 1440)
+
+          AuditReportJob.perform_in(delay * 60, report_key, *args)
+          return reply(202, data: "Scheduled")
+        end
         if page == "alerts" && input["action"] == "explain" && defined?(Assistant) && Modules.new.enabled.include?("ai")
           env.fetch("rack.logger").info(event: "admin_action", operator: actor, action: "explain")
           return Assistant.report(input, @settings)
@@ -124,6 +137,7 @@ module RackApi
       forms = {} if page == "files" && !@settings.storage
       nonce = SecureRandom.hex(16)
       html = @template.result_with_hash(layout_key: Digest::SHA256.hexdigest([@settings.app_name, actor].join("\0")), page: page, rows: rows, forms: forms, csrf: csrf, nonce: nonce, pages: PAGES,
+        writable: writable, report_params: request.GET,
         workflow_enabled: writable && workflow_enabled?,
         models: page == "alerts" && writable && defined?(Assistant) && Modules.new.enabled.include?("ai") ? Assistant.models : [],
         choices: CHOICES, escape: ERB::Util.method(:html_escape))
@@ -323,6 +337,9 @@ module RackApi
       when "webhooks"
         db[:outbox_events].select(:id, :destination, :state, :attempts, :available_at).reverse(:created_at).limit(100).all
       when "audit"
+        if filters["group"]
+          return AuditReportJob.rows(db, *filters.values_at("tenant", "group", "days"), @settings)
+        end
         rows = db[:audit_entries]
         { "tenant" => :tenant_id, "request_id" => :request_id, "operation" => :operation, "status" => :status }.each do |name, field|
           value = filters[name]

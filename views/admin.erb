@@ -118,7 +118,20 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <% if page=="billing" %><p><a class="more" href="/admin/billing?report=recurring">Recurring revenue</a> · <a class="more" href="/admin/billing">Payments and cancellations</a></p><% end %>
 <% if page=="files" %><form><label>Tenant<input name="tenant" required></label><button>Versions</button></form><% end %>
 <% if page=="attempts" %><form><label>Event ID<input name="event_id"></label><button>Search</button></form><% end %>
-<% if page=="audit" %><form><label>Client<input name="tenant"></label><label>Request ID<input name="request_id"></label><label>Operation<input name="operation"></label><label>Status<input type="number" name="status"></label><button>Search</button><button name="format" value="csv">CSV</button><button name="format" value="json">JSON</button></form><% end %>
+<% if page=="audit" %>
+<section><h2>Audit reports</h2>
+<form><label>Tenant<input name="tenant" required></label><label>Group by<select name="group"><option>status</option><option>operation</option></select></label>
+<label>Days<select name="days"><option>1</option><option>7</option><option>30</option></select></label>
+<button>Preview</button><button name="format" value="csv">CSV</button></form>
+<% if rows.first&.key?(:count) %>
+<% rows.each do |r| %><p><%= escape.call(r.values.first.to_s) %> <meter max="<%= rows.first[:count] %>" value="<%= r[:count] %>"></meter> <%= r[:count] %></p><% end %>
+<% if writable %>
+<form method="post"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="report">
+<% %w[tenant group days].each do |field| %><input type="hidden" name="<%= field %>" value="<%= escape.call(report_params[field]) %>"><% end %>
+<label>Delay in minutes<input type="number" name="delay" min="1" max="1440" value="60" required></label><button>Schedule export</button></form><pre role="status"></pre>
+<% end %><% end %>
+<a class="more" href="/admin/audit?report=latest">Latest scheduled CSV</a></section>
+<form><label>Client<input name="tenant"></label><label>Request ID<input name="request_id"></label><label>Operation<input name="operation"></label><label>Status<input type="number" name="status"></label><button>Search</button><button name="format" value="csv">CSV</button><button name="format" value="json">JSON</button></form><% end %>
 <section><% if rows.empty? %><p>No entries yet.</p><% else %>
 <table><thead><tr><% rows.first.keys.each do |key| %><th><%= escape.call(key.to_s.tr("_"," ")) %></th><% end %></tr></thead>
 <tbody><% rows.each do |row| %><tr><% row.values.each do |value| %><td><%= escape.call(value.to_s) %></td><% end %></tr><% end %></tbody></table><% end %></section>
