@@ -1,0 +1,5 @@
+# Optional diagnostic assistant
+
+Use an approved OpenAI-compatible base URL ending in /v1/ or a local Ollama endpoint. Use a dedicated key for hosted inference. Install ai and integrations. From the operator console in Ruby call RackApi::Assistant.new(tenant).explain(503) { |chunk| print chunk }. Only a numeric HTTP status is accepted. Never execute model output.
+
+For retrieval, apply documents.sql on a separate pgvector database. Call index(db, excerpt) only for reviewed, public documentation chunks, then pass db: db to explain. All excerpts and queries are sent to the configured model. Keep one embedding dimension per tenant. Reserve daily units in Redis using input bytes plus the completion limit, including failed attempts. This conservative estimate is independent of provider billing.

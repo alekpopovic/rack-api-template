@@ -434,3 +434,5 @@ The optional search module uses MEILI_URL and MEILI_KEY for tenant identifier in
 Use `RackApi::Cache.warm(tenant, keys, ttl: :auto, tags: ["catalog"]) { |key| load_item(key) }`. Automatic TTL spreads expirations over 45–75 seconds. Nil results retain at most five seconds by default. Invalidate after commit with `RackApi::Cache.invalidate_tag(tenant, "catalog")`. Construct a fresh cache per lookup. The Cache page samples 256 hashed identifiers per process and highlights repeated misses.
 
 Set SMS_FROM only for the [notifications](modules/notifications/README.md) SMS adapter.
+
+[AI](modules/ai/README.md) uses AI_BASE_URL, AI_MODEL, optional AI_EMBED_MODEL and AI_KEY, and AI_DAILY_BUDGET per tenant.
