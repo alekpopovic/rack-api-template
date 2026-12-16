@@ -63,6 +63,7 @@ module RackApi
         end
         route = env["action_dispatch.request.path_parameters"] || {}
         elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        RequestLog.record(env, status, elapsed) if @settings.admin_enabled
         repeated = Thread.current[:rack_selects].values.max.to_i
         @logger.warn(event: "possible_n_plus_one", request_id: request_id, count: repeated) if repeated >= 8
         if Thread.current[:rack_sql] > @settings.query_budget
