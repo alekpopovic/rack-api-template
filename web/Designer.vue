@@ -1,0 +1,35 @@
+<script setup lang="ts">
+import {computed,ref} from 'vue'
+import {VueFlow} from '@vue-flow/core'
+import {useProfile} from './profile'
+import {tables,types} from './schema'
+const p=useProfile(),name=ref(''),field=ref(''),kind=ref('string'),index=ref(false),error=ref('')
+const nodes=computed(()=>p.schema.map((t,i)=>({id:t.name,label:t.name+' · '+t.fields.map(f=>f.name+(f.index?' ★':'')).join(', '),position:{x:i%3*200,y:Math.floor(i/3)*140}})))
+const edges=computed(()=>p.schema.flatMap(t=>t.fields.filter(f=>!types.includes(f.type)).map(f=>({id:t.name+'.'+f.name,source:t.name,target:f.type,label:f.name}))))
+function change(action:()=>void){
+ const previous=tables(p.schema)
+ try{action();p.schema=tables(p.schema);error.value=''}catch{p.schema=previous;error.value='Use unique snake_case names and remove dependent fields first.'}
+}
+function connect({source,target}:{source:string,target:string}){
+ change(()=>p.schema.find(t=>t.name===source)!.fields.push({name:target+'_id',type:target,index:true}))
+}
+</script>
+<template>
+<section class="my-5">
+<h2>Database designer</h2>
+<p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
+<label>New table<input v-model="name" placeholder="products"></label>
+<button @click="change(()=>p.schema.push({name,fields:[]}));name=''">Add table</button>
+<div v-if="p.schema.length" class="h-64 bg-slate-50"><VueFlow id="schema" :nodes="nodes" :edges="edges" :zoom-on-scroll="false" @connect="connect"/></div>
+<p role="alert">{{error}}</p>
+<article v-for="(t,i) in p.schema" :key="t.name" class="border-t py-3">
+<strong>{{t.name}}</strong> <button @click="change(()=>p.schema.splice(i,1))">Remove table</button>
+<p v-for="(f,j) in t.fields" :key="f.name">{{f.name}} · {{f.type}} {{f.index?'★':''}} <button @click="t.fields.splice(j,1)">Remove field</button></p>
+<div class="flex flex-wrap items-center gap-3">
+<label>Column<input v-model="field"></label>
+<label>Type<select v-model="kind"><option v-for="type in types" :key="type">{{type}}</option><option v-for="parent in p.schema.slice(0,i)" :key="parent.name" :value="parent.name">→ {{parent.name}}</option></select></label>
+<label><input type="checkbox" v-model="index"> Index</label>
+<button @click="change(()=>t.fields.push({name:field,type:kind,index}));field=''">Add column</button>
+</div></article>
+</section>
+</template>

@@ -1,3 +1,4 @@
+import {tables,type Table} from "./schema"
 import {defineStore} from 'pinia'
 import targets from '../config/targets.json'
 export const deployments=Object.keys(targets)
@@ -9,9 +10,9 @@ export const flags = [...Object.keys(modules), ...registry.flags]
 const specs = import.meta.glob<{requires:string[]}>('../modules/*/module.json',{eager:true,import:'default'})
 export function dependencies(id:string){return specs['../modules/'+id+'/module.json'].requires}
 export const useProfile = defineStore('profile',{
-  state:()=>({name:'my-api',deployment:'compose' as keyof typeof targets,preset:'standard',extra:[] as string[]}),
+  state:()=>({schema:[] as Table[],name:'my-api',deployment:'compose' as keyof typeof targets,preset:'standard',extra:[] as string[]}),
   getters:{
-    features:s=>Array.from(new Set([...presets[s.preset], ...s.extra])),
+    features:s=>Array.from(new Set([...presets[s.preset], ...s.extra,...(s.schema.length?['postgres']:[])])),
     active():string[]{
       const result=new Set<string>()
       const visit=(id:string)=>{if(!id || result.has(id))return; result.add(id); dependencies(id).forEach(visit)}
@@ -23,12 +24,13 @@ export const useProfile = defineStore('profile',{
     serialize(){
       const {name,preset,deployment,extra}=this
       if(!/^[a-z][a-z0-9-]{0,47}$/.test(name))throw Error('Invalid name')
-      return JSON.stringify({name,preset,deployment,extra})
+      return JSON.stringify({name,preset,deployment,extra,schema:tables(this.schema)})
     },
     restore(raw:string){
-      if(raw.length>2048)throw Error()
+      if(raw.length>64000)throw Error()
       const data=JSON.parse(raw)
-      if(!data || Object.keys(data).sort().join()!=='deployment,extra,name,preset'
+      data.schema=tables(data.schema??[])
+      if(!data || Object.keys(data).sort().join()!=='deployment,extra,name,preset,schema'
         || typeof data.name!=='string' || !/^[a-z][a-z0-9-]{0,47}$/.test(data.name)
         || typeof data.preset!=='string' || !Object.hasOwn(presets,data.preset)
         || !deployments.includes(data.deployment) || !Array.isArray(data.extra)
@@ -40,12 +42,13 @@ export const useProfile = defineStore('profile',{
       const response=await fetch('./template.zip')
       if(!response.ok)throw Error('Template unavailable')
       const zip=await JSZip.loadAsync(await response.arrayBuffer())
-      const args=['new',this.name,'--preset',this.preset,...this.extra.map(flag=>'--'+flag)]
+      const args=['new',this.name,'--preset',this.preset,...this.features.map(flag=>'--'+flag)]
       const target=targets[this.deployment]
       const config=JSON.parse(JSON.stringify(target.values).replaceAll('PROJECT',this.name))
       if('workerEnabled' in config)config.workerEnabled=this.features.some(x=>['sidekiq','all'].includes(x))
       zip.file(target.file,JSON.stringify(config,null,2)+'\n')
       zip.file('bin/profile.json',JSON.stringify(args))
+      if(this.schema.length)zip.file('config/design.json',JSON.stringify(tables(this.schema),null,2))
       zip.file('LOCAL_SETUP.md','# '+this.name+'\n\nRun bin/initialize-profile and bin/module doctor before starting.\n')
       if(this.features.includes('slim')&&!this.features.includes('all')){
         const omitted=Object.values(modules).filter(id=>!this.active.includes(id))

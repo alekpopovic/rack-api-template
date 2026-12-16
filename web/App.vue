@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Designer from "./Designer.vue"
 import Architecture from "./Architecture.vue"
 import {ref} from 'vue'
 import {useProfile,flags,presets,deployments} from './profile'
@@ -13,7 +14,7 @@ function share(){
 }
 async function upload(event:Event){
   const file=(event.target as HTMLInputElement).files?.[0]
-  if(file)load(file.size<=2048?await file.text():'')
+  if(file)load(file.size<=64000?await file.text():'')
 }
 function exportFile(){
   try{
@@ -67,5 +68,6 @@ async function save(){
       <p class="mt-5">Unzip the archive and run <code>bin/initialize-profile</code> in its root. Private keys are generated locally.</p>
     </section>
   </form>
+  <Designer />
 </main>
 </template>
