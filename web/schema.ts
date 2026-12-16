@@ -1,4 +1,5 @@
-export type Field={name:string,type:string,index:boolean,values?:string[],unique?:boolean,required?:boolean,default?:unknown}
+import {rules} from './rules'
+export type Field={name:string,type:string,index:boolean,values?:string[],unique?:boolean,required?:boolean,default?:unknown,rules?:Record<string,unknown>}
 export type Table={name:string,fields:Field[],join?:boolean}
 export const types=['string','integer','decimal','boolean','uuid','date','datetime','json','enum','array']
 export const valid=(name:unknown):name is string=>typeof name==='string'&&/^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*$/.test(name)&&name.length<=32
@@ -19,6 +20,7 @@ export function tables(input:unknown):Table[]{
    if(f.unique===true)field.unique=true
    if(f.required===false&&types.includes(f.type))field.required=false
    if(Object.hasOwn(f,'default'))field.default=f.default
+   if(f.rules)field.rules=rules(f.rules)
    return field
   })
   names.add(t.name)

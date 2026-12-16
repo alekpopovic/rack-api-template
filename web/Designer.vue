@@ -57,7 +57,7 @@ function connect({source,target}:{source:string,target:string}){
 <button :disabled="!redo.length" @click="travel(redo,undo)">Redo</button>
 <label>Import SQL DDL<input type="file" accept=".sql" @change="loadApi($event,true)"></label>
 <label>Import OpenAPI 3 schemas<input type="file" accept=".json,.yaml,.yml" @change="loadApi($event)"></label>
-<p>Imports scalar properties and local references as required CRUD fields. Review names and constraints before generating. Custom operations are not imported.</p>
+<p>Imports objects, arrays, bounds and local references. References use required external IDs. Review names and constraints before generating. Custom operations are not imported.</p>
 <p>Use plural table names. Drag tables to arrange them. Connect a child to an earlier parent to add a foreign key.</p>
 <label>Connection<select v-model="relation"><option>many-to-one</option><option>one-to-one</option><option>many-to-many</option></select></label>
 <label v-if="relation==='many-to-many'">Join table<input v-model="link"></label>

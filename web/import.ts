@@ -1,3 +1,4 @@
+import {rules} from './rules'
 import {parse} from 'yaml'
 import {tables,type Table} from './schema'
 function plural(key:string){
@@ -15,9 +16,12 @@ export function readApi(raw:string){
   const fields=[]
   for(const [key,f] of Object.entries<any>(object.properties)){
    const ref=f?.$ref?.match(/^#\/components\/schemas\/([a-zA-Z0-9_]+)$/)
-   const type=ref?plural(ref[1]):f?.type==='number'?'decimal':f?.type
-   if(!ref&&!['string','integer','boolean','decimal'].includes(type)){notes.push(id+'.'+key);continue}
-   fields.push({name:key.replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase(),type,index:!!ref})
+   const formats:Record<string,string>={uuid:'uuid',date:'date','date-time':'datetime'}
+   const mapped=f?.enum?'enum':formats[f?.format]||({array:'array',object:'json'} as Record<string,string>)[f?.type]
+   const type=ref?plural(ref[1]):mapped?mapped:f?.type==='number'?'decimal':f?.type
+   if(!ref&&!['string','integer','boolean','decimal','uuid','date','datetime','json','enum','array'].includes(type)){notes.push(id+'.'+key);continue}
+   if(f.pattern||f.oneOf||f.anyOf||f.nullable)notes.push(id+'.'+key+' has unsupported constraints')
+   fields.push({name:key.replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase(),type,index:!!ref,values:f.enum,required:!!ref||!!object.required?.includes(key),rules:rules(f),...(Object.hasOwn(f,'default')?{default:f.default}:{})})
   }
   pending.push({name:plural(id),fields})
  }
