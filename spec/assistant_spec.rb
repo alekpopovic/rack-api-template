@@ -32,6 +32,15 @@ RSpec.describe(RackApi::Assistant) do
     expect { assistant.performance("p95_ms" => "text") }.to(raise_error(ArgumentError))
   end
 
+  it "suggests tests from contract metadata and uncovered line numbers" do
+    assistant = described_class.new("demo")
+    file = File.join(RackApi::ROOT, "contracts/records/create_contract.rb")
+    coverage = { "RSpec" => { "coverage" => { file => { "lines" => [nil, 0, 1] } } } }
+    expect(assistant).to(receive(:complete).with(anything, include("external_id", '"uncovered_lines":[2]')).and_return("Draft"))
+    expect(assistant.suggest_tests("records/create_contract", coverage)).to(eq("Draft"))
+    expect { assistant.suggest_tests("../config", coverage) }.to(raise_error(ArgumentError))
+  end
+
   it "blocks raw logs and stops before inference when the budget is exhausted" do
     redis = double("Redis", call: 0)
     store = double("Store")

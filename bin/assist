@@ -11,6 +11,7 @@ begin
   when "project" then puts JSON.pretty_generate(assistant.project(STDIN.read(4097).to_s.strip))
   when "docs" then puts assistant.documentation(STDIN.read(1025).to_s.strip)
   when "performance" then puts assistant.performance(JSON.parse(STDIN.read(65_536)))
+  when "tests" then puts assistant.suggest_tests(ARGV.fetch(2), JSON.parse(File.read("coverage/.resultset.json")))
   else abort "Unknown operation"
   end
 rescue StandardError => e

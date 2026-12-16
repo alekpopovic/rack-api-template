@@ -7,3 +7,5 @@ For retrieval, apply documents.sql on a separate pgvector database. Call index(d
 Pipe a documentation question to `bundle exec bin/assist demo docs`. The CLI sends up to four matching paragraphs from the public guides with the question and prints the source paths. Review custom guide contents before using a hosted provider.
 
 Pipe `bundle exec bin/benchmark` into `bundle exec bin/assist demo performance` for optimization suggestions based on allowlisted numeric measurements. Identifiers, raw request logs and free-form fields are omitted.
+
+After `make coverage`, run `bundle exec bin/assist demo tests records/create_contract >tmp/draft.txt`. Only the contract name, field declarations and uncovered line numbers are used. Review and adapt generated suggestions before adding any tests.

@@ -54,6 +54,17 @@ module RackApi
       complete("Review these aggregate in-process Ruby measurements. Suggest three hypotheses and repeatable checks. Avoid claims about production.", JSON.generate(values))
     end
 
+    def suggest_tests(contract, coverage)
+      raise ArgumentError unless contract.match?(/\A[a-z][a-z0-9_]*(?:\/[a-z][a-z0-9_]*)*\z/)
+
+      file = File.join(ROOT, "contracts", "#{contract}.rb")
+      counts = coverage.fetch("RSpec").fetch("coverage").fetch(file).fetch("lines")
+      uncovered = counts.each_index.select { |i| counts[i] == 0 }.first(50).map(&:succ)
+      rules = File.read(file).scan(/(required|optional)\(:(\w+)\)\.(\w+)/)
+      complete("Draft RSpec examples for this dry-validation contract. Cover gaps and invalid cases. Output Ruby for manual review only.",
+        JSON.generate(contract: contract, fields: rules, uncovered_lines: uncovered))
+    end
+
     def embed(text)
       reserve(text.bytesize + 16)
       response = client.post("embeddings", JSON.generate(input: text, model: ENV.fetch("AI_EMBED_MODEL")))
