@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API history · Rack API</title>
+<style>
+body{margin:3rem auto;padding:0 1rem;max-width:960px;font:16px/1.6 system-ui;background:#f8faf6;color:#142f29}
+a{color:#006747}section{border:1px solid #d2e4da;background:white;padding:1rem;border-radius:12px;margin:1rem 0}select{font:inherit;padding:.4rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<a href="../">← Rack API</a> · <a href="../upgrades.html">Migration guide</a>
+<h1>Compare API versions</h1>
+<p>These snapshots use the last documented revision of each API version. Compare operations here and review the full schemas for parameter and response changes.</p>
+<label>From <select id="from"></select></label> → <label>To <select id="to"></select></label>
+<div id="comparison" aria-live="polite"></div>
+<h2>Migration checklist</h2>
+<p><b>1.0 → 1.1</b> Enable PostgreSQL before using records. Run migrations and test the version header on updates.</p>
+<p><b>1.1 → 1.2</b> Start the worker for asynchronous jobs. Review deletion and purge permissions before enabling recovery workflows.</p>
+<p><b>1.2 → 2.0</b> Test tenant isolation, token scopes and enabled modules. Regenerate clients and exercise bulk operations against a staging copy.</p>
+<script type="module">
+const from=document.querySelector('#from'),to=document.querySelector('#to'),out=document.querySelector('#comparison')
+const versions=await fetch('versions.json').then(r=>r.json())
+for(const key of Object.keys(versions))for(const input of [from,to])input.add(new Option(key,key))
+from.selectedIndex=1
+function show(){
+ out.replaceChildren()
+ const a=versions[from.value].operations,b=versions[to.value].operations
+ for(const [title,list] of [['Added',b.filter(x=>!a.includes(x))],['Removed',a.filter(x=>!b.includes(x))],['Shared',a.filter(x=>b.includes(x))]]){
+  const box=document.createElement('section'),heading=document.createElement('strong'),body=document.createElement('pre')
+  heading.textContent=title+' · '+list.length
+  body.textContent=list.join('\n')
+  box.append(heading,body)
+  out.append(box)
+ }
+ for(const version of new Set([from.value,to.value])){
+  const link=document.createElement('a')
+  link.href=version+'/openapi.yaml'
+  link.textContent='OpenAPI '+version
+  out.append(link,' · ')
+  const source=document.createElement('a')
+  source.href='https://github.com/alekpopovic/rack-api-template/blob/'+versions[version].revision+'/README.md'
+  source.textContent='README '+version
+  out.append(source,document.createElement('br'))
+ }
+}
+from.onchange=to.onchange=show
+show()
+</script></html>

@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+require "json"
+require "open3"
+require "fileutils"
+
+versions = {}
+root = "tmp/site/guide"
+revisions, status = Open3.capture2("git", "log", "--format=%H", "--", "docs/openapi.yaml")
+abort "Cannot read history" unless status.success?
+revisions.lines.map(&:strip).each do |revision|
+  raw, ok = Open3.capture2("git", "show", "#{revision}:docs/openapi.yaml")
+  next unless ok.success?
+
+  doc = YAML.safe_load(raw)
+  version = doc.dig("info", "version")
+  next unless version.to_s.match?(/\A\d+\.\d+\.\d+\z/) && !versions.key?(version)
+
+  operations = doc.fetch("paths").flat_map do |path, item|
+    (item.keys & %w[get head post put patch delete options]).map { |method| "#{method.upcase} #{path}" }
+  end
+  versions[version] = { revision: revision, operations: operations.sort }
+  FileUtils.mkdir_p("#{root}/#{version}")
+  File.write("#{root}/#{version}/openapi.yaml", raw)
+end
+abort "Incomplete history, fetch all revisions" unless %w[1.0.0 1.1.0 1.2.0 2.0.0].all? { |id| versions.key?(id) }
+File.write("#{root}/versions.json", JSON.pretty_generate(versions))
+FileUtils.cp("docs/versions.html", "#{root}/index.html")
+puts "Archived #{versions.keys.join(", ")}"

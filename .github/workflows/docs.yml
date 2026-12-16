@@ -36,6 +36,7 @@ jobs:
         run: |
           version=$(ruby -ryaml -e 'puts YAML.safe_load_file("docs/openapi.yaml").dig("info","version")')
           GUIDE_BASE="/${GITHUB_REPOSITORY#*/}/guide/$version/" make guide
+          ruby bin/archive-guides
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: preview-${{ github.sha }}

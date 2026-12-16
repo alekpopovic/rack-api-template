@@ -40,3 +40,5 @@ Use `bin/module vendor NAME HTTPS_URL FULL_SHA` for a reviewed standalone reposi
 Use `bin/module versions` for code versions and pin compatible dependency ranges in each manifest's `versions` map. Reinstall a reviewed earlier commit with `bin/module upgrade NAME HTTPS_URL FULL_SHA` from a clean tree. Stop writes and back up data first. Preview an independent schema step with `bundle exec bin/db module-migrate jobs` or `bundle exec bin/db module-rollback jobs`. Append `--apply` to run it. Reverse migrations before removing their code. Rollback may drop data. Keep other modules enabled and check their version requirements.
 
 Generated applications record `.template-revision`. Fetch a reviewed template ref locally, then preview with `bin/upgrade-template REF`. Use `--apply` to stage both the merge and updated revision. Conflicts are reported from a temporary Git index. Review skipped slim paths separately.
+
+For the full Pages archive, run `ruby bin/archive-guides` in a complete template Git checkout after building guides. Browse `/guide/` under the site root to compare operations, download schemas and open the matching historical README.
