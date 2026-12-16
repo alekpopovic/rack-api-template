@@ -25,3 +25,12 @@ RSpec.describe(RackApi::Cache) do
     expect(called).to(be(true))
   end
 end
+
+RSpec.describe("Concurrent cache misses") do
+  it "reuses the lease owner's value once published" do
+    cache = RackApi::Cache.new("demo", "concurrent")
+    allow(cache).to(receive(:sleep))
+    allow(RackApi::Cache).to(receive(:redis).and_return(nil, nil, nil, JSON.generate(data: "ready")))
+    expect(cache.fetch(ttl: 30) { raise "Duplicate work" }).to(eq("ready"))
+  end
+end

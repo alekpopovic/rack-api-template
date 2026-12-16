@@ -5,7 +5,7 @@ if ENV["COVERAGE"] == "1"
   SimpleCov.start do
     skip "/spec/"
     cover "{api,contracts,jobs,lib,repositories,services}/**/*.rb"
-    minimum_coverage 90
+    minimum_coverage 95
   end
 end
 

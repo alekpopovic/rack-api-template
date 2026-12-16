@@ -99,7 +99,7 @@ test-performance: benchmark
 mutation:
 	@test -n "$$MUTANT_USAGE" || (echo "Set MUTANT_USAGE for your project"; exit 1)
 	BUNDLE_WITH=mutation bundle install
-	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call' 'Records::Update#call' 'ApplicationService.call'
+	RACK_ENV=test BUNDLE_WITH=mutation bundle exec mutant run --usage "$$MUTANT_USAGE" --integration rspec --integration-argument spec/services -r ./config/boot -j 2 'Records::Create#call' 'Batches::Submit#call' 'Examples::Validate#call' 'Records::Delete#call' 'Records::Update#call' 'ApplicationService.call' 'RecordPolicy#show?'
 
 BASE_REF ?= HEAD^
 breaking:

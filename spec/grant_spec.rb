@@ -12,3 +12,14 @@ RSpec.describe(ScopePolicy) do
     expect(policy.allowed?).to(be(false))
   end
 end
+
+RSpec.describe("Traffic and privilege settings") do
+  it "rejects invalid grants and negative rate limits" do
+    [
+      { "OIDC_RULES" => '{"write":{"mfa":"yes"}}' },
+      { "OIDC_RULES" => '{"read":{"expires_at":"later"}}' },
+      { "RATE_LIMIT_TIERS" => '{"free":-1}' },
+      { "RATE_LIMIT_SUBJECT" => "-1" },
+    ].each { |env| expect { settings_for(env) }.to(raise_error(ArgumentError)) }
+  end
+end

@@ -134,6 +134,78 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect { RackApi::WorkflowRun.new(db, "other").advance(id) }.to(raise_error(KeyError))
     end
 
+    it "round-trips transfer jobs through bounded S3 reads and handles provider outages" do
+      require "aws-sdk-s3"
+      key = "demo/#{SecureRandom.uuid}.json"
+      storage = Aws::S3::Client.new(stub_responses: true)
+      allow(Aws::S3::Client).to(receive(:new).and_return(storage))
+      allow(ENV).to(receive(:fetch).and_call_original)
+      allow(ENV).to(receive(:fetch).with("S3_BUCKET").and_return("demo-bucket"))
+      transfer = TransferRecordsJob.new
+      allow(transfer).to(receive(:once).and_yield)
+      storage.stub_responses(:get_object, body: JSON.generate([record]))
+      transfer.perform("demo", "import", key)
+      transfer.perform("demo", "export", key)
+      request = storage.api_requests.last.fetch(:params)
+      expect(JSON.parse(request.fetch(:body)).first.fetch("external_id")).to(eq("item"))
+      storage.stub_responses(:get_object, body: "invalid")
+      expect { transfer.perform("demo", "import", key) }.to(raise_error(ArgumentError))
+      storage.stub_responses(:get_object, "ServiceUnavailable")
+      expect { transfer.perform("demo", "import", key) }.to(raise_error(Aws::S3::Errors::ServiceError))
+      expect(db[:records].count).to(eq(1))
+    end
+
+    it "retains tenant boundaries during cache and relationship lookups" do
+      allow(settings).to(receive(:cache_ttl).and_return(60))
+      allow(RackApi::Cache).to(receive(:redis).and_return(nil, "OK", 1))
+      klass = Class.new(RecordRepository)
+      klass.const_set(:RELATIONS, { "parent" => :records })
+      repo = klass.new(db, tenant: "demo", settings: settings)
+      repo.create("a", { "parent" => "a" })
+      row = repo.find("a")
+      expect(row[:external_id]).to(eq("a"))
+      expect(repo.related([row], "parent").keys).to(eq(["a"]))
+      expect(repo.find("unknown")).to(be_nil)
+      expect { repo.related([row], "secret") }.to(raise_error(RackApi::Errors::ValidationError))
+    end
+
+    it "collects database, replica, queue and worker health without exposing worker IDs" do
+      config = settings_for("MONITORING_ENABLED" => "true", "METRICS_TOKEN" => SecureRandom.hex, "RECORDS_ENABLED" => "true",
+        "DATABASE_URL" => ENV.fetch("TEST_DATABASE_URL"))
+      metrics = RackApi::Metrics.new(config)
+      redis = double("Redis", call: { "client_demo" => 1, "route:count" => 3 })
+      allow(Sidekiq).to(receive(:redis).and_yield(redis))
+      allow(Sidekiq::ProcessSet).to(receive(:new).and_return([{ "identity" => "internal-host", "rss" => 3 }]))
+      allow(Sidekiq::Stats).to(receive(:new).and_return(double(failed: 0, dead_size: 0)))
+      allow(Sidekiq::Queue).to(receive(:new).and_return(double(size: 0, latency: 0)))
+      allow(RackApi.settings).to(receive(:replica).and_return("replica"))
+      allow(RackApi::Database).to(receive(:replica).and_return(db))
+      metrics.client("demo")
+      text = metrics.send(:collect).join("\n")
+      expect(text).to(include("rack_db_connections", "rack_replica_replay_bytes 0", "rack_worker_memory_bytes", "rack_client_requests_total"))
+      expect(text).not_to(include("internal-host"))
+      allow(RackApi::Database).to(receive(:replica).and_raise(Sequel::DatabaseError))
+      expect(metrics.send(:collect)).to(include("rack_replica_replay_bytes -1"))
+    end
+
+    it "prunes old partitions but preserves similarly named unrelated tables" do
+      db.run("CREATE TABLE audit_entries_archive_20000101 PARTITION OF audit_entries_archive FOR VALUES FROM ('2000-01-01') TO ('2000-02-01')")
+      db.run("CREATE TABLE audit_entries_archive_20000201(id int)")
+      RackApi::Archive.prune(db, 3)
+      expect(db.tables).not_to(include(:audit_entries_archive_20000101))
+      expect(db.tables).to(include(:audit_entries_archive_20000201))
+    end
+
+    it "revokes active managed grants only for the suspended tenant" do
+      allow(settings).to(receive_messages(admin_write: true, managed_keys: true))
+      store = RackApi::KeyStore.new(db, settings)
+      store.issue("demo", "reader")
+      key = store.issue("other", "reader")
+      result = Management::Execute.new(db, settings).call(action: "suspend", tenant: "demo")
+      expect(result).to(eq(revoked: 1))
+      expect(store.lookup(id: key[:id])).not_to(be_nil)
+    end
+
     it "samples table growth, locks and bounded query plans" do
       stats = RackApi::Diagnostics.new(db)
       2.times { stats.snapshot }
@@ -270,6 +342,15 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       client.get("/admin")
       expect(client.last_response.status).to(eq(401))
       client.basic_authorize(config.admin_user, config.admin_password)
+      %w[app.webmanifest console-icon.svg console-worker.js].each do |asset|
+        client.get("/admin/#{asset}")
+        expect(client.last_response.status).to(eq(200))
+      end
+      allow(RackApi::Cache).to(receive(:redis).and_return(nil))
+      client.get("/admin/preferences")
+      expect(client.last_response.status).to(eq(200))
+      client.post("/admin/preferences?language=sr")
+      expect(client.last_response.status).to(eq(403))
       RackApi::Admin::PAGES.each do |page|
         client.get("/admin/#{page}")
         expect(client.last_response.status).to(eq(200), log_output.string.lines.last(3).join)
@@ -283,6 +364,10 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       client.header("Accept", "application/json")
       client.get("/admin/keys")
       csrf = JSON.parse(client.last_response.body).fetch("csrf")
+      client.post("/admin/preferences?language=sr", "", "HTTP_X_CSRF_TOKEN" => csrf)
+      expect(client.last_response.status).to(eq(200))
+      client.post("/admin/preferences?language=unexpected", "", "HTTP_X_CSRF_TOKEN" => csrf)
+      expect(client.last_response.status).to(eq(422))
       issue = { action: "issue", role: "reader", tenant: "demo" }
       client.post("/admin/keys", issue)
       expect(client.last_response.status).to(eq(403))
