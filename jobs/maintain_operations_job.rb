@@ -4,11 +4,17 @@ class MaintainOperationsJob < ApplicationJob
   sidekiq_options queue: "low", retry: 3
 
   def perform
-    RackApi::Diagnostics.new(RackApi::Database.pool).snapshot if RackApi.settings.database_enabled?
     settings = RackApi.settings
     return unless settings.database_enabled?
 
     db = RackApi::Database.pool
+    RackApi::JobLock.try(db, "maintenance") { maintain(db, settings) }
+  end
+
+  private
+
+  def maintain(db, settings)
+    RackApi::Diagnostics.new(db).snapshot
     RackApi::Archive.prune(db, settings.archive_months)
     now = Time.now
     db[:operator_activity].where(Sequel[:seen] < now - settings.admin_idle).delete

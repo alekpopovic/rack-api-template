@@ -90,6 +90,17 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(history.replay("one", through: first)).to(be_nil)
     end
 
+    it "coordinates maintenance across database sessions and releases after errors" do
+      lock = RackApi::JobLock
+      expect do
+        lock.try(db, "maintenance") do
+          expect(Thread.new { lock.try(db, "maintenance") { raise "duplicate" } }.value).to(be(false))
+          raise "failed"
+        end
+      end.to(raise_error("failed"))
+      expect(Thread.new { lock.try(db, "maintenance") {} }.value).to(be(true))
+    end
+
     it "shares records across API versions and protects v2" do
       post path, JSON.generate(record)
       check(201)
