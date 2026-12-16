@@ -24,3 +24,7 @@ for preset in minimal standard saas ecommerce microservice realtime ai enterpris
 done
 if "$generator" new invalid --preset unknown 2>/dev/null; then exit 1; fi
 test ! -d invalid
+"$generator" new lean --preset minimal --slim
+test ! -e lean/modules/protocols/Gemfile
+test ! -e lean/ops/quality
+(cd lean && ruby bin/module validate && BUNDLE_FROZEN=true bundle exec bin/check)

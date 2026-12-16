@@ -505,3 +505,7 @@ Run bin/onboard shop schema shop.example.org 200 or select database. Review the 
 ### Bilingual guide
 
 Run `GUIDE_BASE=/guide/2.0.0/ INCLUDE_GUIDE=1 make site guide` with Ruby and Node to generate English and Serbian guides, a searchable module catalog and versioned route reference. Serve `tmp/site` at the origin root or set GUIDE_BASE to the deployment subpath with a trailing slash before building. Preserve prior release directories when publishing. SimpleCov covers the application directories listed in spec/spec_helper.rb. Optional integrations also have isolated checks.
+
+### Slim projects
+
+Use `rack-api-template new sample --preset standard --slim` to keep only the selected modules and their transitive dependencies. This omits optional tool bundles, module-only dependencies and template-specific tests that require missing modules. The shared application Gemfile stays locked. Restore omitted modules from the template before enabling them. The full profile takes precedence over slim.

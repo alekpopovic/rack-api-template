@@ -109,10 +109,25 @@ Dir.chdir(initializing ? "." : name) do
   options["postgres"] = true if options["portal"] || options["search"]
   full = !!options["all"]
   modules = registry.fetch("modules").values_at(*options.keys).compact
-  db = full || !!options["postgres"] || !!options["billing"] || !!options["webhooks"] || !!options["sidekiq"]
+  db = !!options["protocols"] || full || !!options["postgres"] || !!options["billing"] || !!options["webhooks"] || !!options["sidekiq"]
   jobs = full || !!options["sidekiq"]
   jwt = full || !!options["jwt"] || !!options["auth"]
   modules.each { |id| system(RbConfig.ruby, "bin/module", "install", id, exception: true) }
+  if options["slim"] && !full && !initializing
+    active = JSON.parse(File.exist?("config/modules.json") ? File.read("config/modules.json") : "[]")
+    absent = Dir["modules/*"].map { |path| File.basename(path) } - active
+    absent.each do |id|
+      FileUtils.remove_entry("modules/#{id}")
+      spec = { "auth" => "realm", "billing" => "revenue", "ai" => "assistant" }.fetch(id, id)
+      FileUtils.rm_f("spec/#{spec}_spec.rb")
+    end
+    FileUtils.rm_f(["spec/modules_spec.rb", "spec/requests/routes_spec.rb"]) unless absent.empty?
+    FileUtils.rm_f("spec/integrations/records_spec.rb") if (absent & %w[jobs portal]).any?
+    FileUtils.rm_rf("ops/quality")
+    FileUtils.rm_rf("web")
+    File.write("docs/catalog.json", JSON.pretty_generate(JSON.parse(File.read("docs/catalog.json")).slice(*active)) + "\n")
+    File.write("config/omitted.json", JSON.generate(absent) + "\n")
+  end
   overrides = { APP_NAME: name, COMPOSE_PROJECT_NAME: name, LOCAL_MODE: full ? "platform" : db ? "up-db" : "up",
     LOCAL_WORKER: jobs, JOBS_ENABLED: db && jobs, RECORDS_ENABLED: db, JWT_ENABLED: jwt,
     ENABLE_EXAMPLE_JOBS: jobs, SIDEKIQ_WEB_ENABLED: jobs, BUNDLE_WITH: db || jwt || !modules.empty? ? "integrations" : "" }
