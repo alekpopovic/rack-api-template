@@ -48,7 +48,19 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <div class="row"><h2>Recent activity</h2><a class="more" href="/admin/audit">View audit log →</a></div>
 <% rows=stats[:recent] %>
 <% end %>
-<% if page=="system" %><section><h2>Live audit</h2><pre id="live"></pre></section><% end %>
+<% if page=="system" %>
+<section><h2>API Explorer</h2>
+<form id="explorer" autocomplete="off" method="dialog">
+<label>Request<select name="route">
+<% %w[/health/live /health/ready /api/v1/examples /api/v1/records].each do |path| %>
+<option>GET <%= path %></option><% end %>
+<option>POST /api/v1/examples/validate</option></select></label>
+<label>API key<input name="key" type="password" autocomplete="off"></label>
+<textarea name="payload" aria-label="JSON">{"message":"hello"}</textarea>
+<button>Send request</button></form>
+<pre id="explorer-code"></pre><pre id="explorer-response" aria-live="polite"></pre>
+<h2>Request history</h2><ol id="explorer-history"></ol></section>
+<section><h2>Live audit</h2><pre id="live"></pre></section><% end %>
 <% unless models.empty? %>
 <section><h2>Diagnostic assistant</h2>
 <p>Send only HTTP status counts from the last seven days to the selected model. No automatic changes.</p>
@@ -102,6 +114,7 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <p>New secrets appear once. Save them before refreshing.</p><pre role="status"></pre><% end %></main>
 <script nonce="<%= nonce %>" type="module">
 <%= File.read(File.join(RackApi::ROOT,"views/workflow.js")) if page=="edges" %>
+<%= File.read(File.join(RackApi::ROOT,"views/explorer.js")) if page=="system" %>
 const moduleForm=document.querySelector('#modules')
 if(moduleForm){
  function downloadFile(name,content){

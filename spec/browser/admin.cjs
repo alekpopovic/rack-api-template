@@ -39,6 +39,10 @@ async function verify(){
       assert.equal((await page.goto(link)).status(),200)
       assert.ok(await page.locator('body.dark').count())
     }
+    await page.goto(origin+'/admin/system')
+    await page.click('#explorer button')
+    await page.waitForSelector('#explorer-history li')
+    assert.match(await page.textContent('#explorer-history'),/live · 200/)
     await page.goto(origin+'/admin/edges')
     for(const name of ['first','second']){
       await page.fill('#workflow-editor [name=node]',name)
