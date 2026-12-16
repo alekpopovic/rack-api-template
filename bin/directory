@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "json"
+require "net/http"
+apply = ARGV.delete("--apply")
+action, realm, id = ARGV
+abort "Expected realm and user UUID" unless realm&.match?(/\A[\w-]{1,48}\z/) && id&.match?(/\A[\da-f-]{36}\z/)
+base = URI(ENV.fetch("KEYCLOAK_URL"))
+abort "Invalid issuer" unless base.is_a?(URI::HTTPS) && !base.userinfo && !base.query && !base.fragment
+path = "#{base.path}/admin/realms/#{realm}/users/#{id}"
+method, endpoint, payload = case action
+when "sessions" then ["GET", "#{path}/sessions", nil]
+when "logout" then ["POST", "#{path}/logout", nil]
+when "passkey" then ["PUT", "#{path}/execute-actions-email?lifespan=600", ["webauthn-register-passwordless"]]
+when "recovery" then ["PUT", "#{path}/execute-actions-email?lifespan=600", ["CONFIGURE_RECOVERY_AUTHN_CODES"]]
+when "scim"
+  record = JSON.parse(STDIN.read(65536))
+  abort "Invalid SCIM record" unless Array(record["schemas"]).include?("urn:ietf:params:scim:schemas:core:2.0:User") &&
+    record["externalId"] == id && [true,false].include?(record["active"])
+  ["PUT", path, {enabled: record.fetch("active")}]
+else abort "Use sessions, logout, passkey, recovery or scim"
+end
+unless apply
+  puts "Preview #{method} #{action} for #{realm}"
+  exit
+end
+headers = {"Authorization"=>"Bearer #{ENV.fetch("KEYCLOAK_ADMIN_TOKEN")}", "Content-Type"=>"application/json"}
+Net::HTTP.start(base.host, base.port, use_ssl:true, open_timeout:3,read_timeout:8) do |http|
+  response = http.send_request(method, endpoint, payload && JSON.generate(payload), headers)
+  abort "Directory request failed (#{response.code})" unless response.is_a?(Net::HTTPSuccess)
+  puts JSON.generate(JSON.parse(response.body).map { |row| row.slice("start","lastAccess") }) if action == "sessions"
+end

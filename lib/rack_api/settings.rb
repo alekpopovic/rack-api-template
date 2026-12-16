@@ -33,8 +33,12 @@ module RackApi
       end
       @storage = boolean("STORAGE_ENABLED", false)
       @claim_rules = JSON.parse(@env.fetch("OIDC_RULES", "{}"))
-      unless @claim_rules.is_a?(Hash) && @claim_rules.values.all? { |rule| rule.is_a?(Hash) && (rule.keys - %w[role team verified]).empty? }
+      unless @claim_rules.is_a?(Hash) && @claim_rules.values.all? { |rule| rule.is_a?(Hash) && (rule.keys - %w[role team verified mfa expires_at]).empty? }
         raise ArgumentError, "Invalid OIDC_RULES"
+      end
+      @claim_rules.each_value do |rule|
+        raise ArgumentError, "Invalid expiry" if rule.key?("expires_at") && !rule["expires_at"].is_a?(Integer)
+        raise ArgumentError, "Invalid MFA setting" if rule.key?("mfa") && ![true, false].include?(rule["mfa"])
       end
       @priorities = limits("TENANT_PRIORITIES")
       @field_cipher = FieldCipher.new(@env["FIELD_KEYRING_FILE"].presence, @env.fetch("ENCRYPTED_FIELDS", "").split(","))
