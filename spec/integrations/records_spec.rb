@@ -67,6 +67,24 @@ if ENV["TEST_DATABASE_URL"] && ENV["BUNDLE_WITH"].to_s.include?("integrations")
       expect(json_body.dig("meta", "facets")).to(eq([]))
     end
 
+    it "replays tenant snapshots transactionally and redacts purges" do
+      allow(settings).to(receive(:record_events).and_return(true))
+      repo = RecordRepository.new(db, tenant: "demo", settings: settings)
+      history = RecordHistory.new(db, "demo")
+      repo.create("one", { "x" => 1 })
+      first = db[:record_events].get(:id)
+      repo.change("one", 1, "updated") { { payload: { "x" => 2 } } }
+      expect(history.replay("one", through: first)[:payload]["x"]).to(eq(1))
+      expect(history.replay("one")[:payload]["x"]).to(eq(2))
+      expect(RecordHistory.new(db, "other").replay("one")).to(be_nil)
+      db.transaction(rollback: :always) { repo.create("two", {}) }
+      expect(history.replay("two")).to(be_nil)
+      repo.change("one", 2, "deleted") { { deleted_at: Time.now } }
+      expect(history.replay("one")).to(be_nil)
+      repo.recover("one", 3, purge: true)
+      expect(history.replay("one", through: first)).to(be_nil)
+    end
+
     it "shares records across API versions and protects v2" do
       post path, JSON.generate(record)
       check(201)

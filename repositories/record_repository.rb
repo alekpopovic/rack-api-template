@@ -163,6 +163,10 @@ class RecordRepository
   end
 
   def publish_many(rows, action)
+    if self.class::TABLE == :records && @settings.record_events
+      history = RecordHistory.new(@db, @tenant)
+      rows.each { |row| history.append(row, action) }
+    end
     @settings.plan(@tenant)&.verify(@db) unless action == "purged"
     return unless @publish
 

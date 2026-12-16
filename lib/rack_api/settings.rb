@@ -4,7 +4,7 @@ require "ipaddr"
 
 module RackApi
   class Settings
-    attr_reader :workflow_parallelism, :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
+    attr_reader :record_events, :workflow_parallelism, :examples_enabled, :jobs_enabled, :audit_enabled, :subscriptions, :client_limits, :endpoint_limits, :jwt_enabled,
       :db_pool, :worker_pool, :statement_timeout, :lock_timeout, :cache_url, :cache_ttl
     attr_reader :deprecation, :sunset, :records_enabled, :outbox_enabled, :retention_days
     attr_reader :subject_limit, :tier_limits, :ip_limit, :client_limit, :idempotency_ttl, :timeout_ms, :docs_enabled, :metrics_token, :hello_cron
@@ -45,6 +45,7 @@ module RackApi
         raise ArgumentError, "Invalid MFA setting" if rule.key?("mfa") && ![true, false].include?(rule["mfa"])
       end
       @priorities = limits("TENANT_PRIORITIES")
+      @record_events = boolean("RECORD_EVENT_STORE", false)
       @field_cipher = FieldCipher.new(@env["FIELD_KEYRING_FILE"].presence, @env.fetch("ENCRYPTED_FIELDS", "").split(","))
       @admin_idle = integer("ADMIN_IDLE_SECONDS", 1800, 60..86_400)
       @cache_nodes = @env.fetch("CACHE_CLUSTER_NODES", "").split(",")

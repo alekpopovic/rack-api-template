@@ -529,3 +529,7 @@ On Linux, run `bundle exec bin/performance-report "$(git rev-parse --short HEAD)
 ### Compatibility checks
 
 CI runs four combinations across Ruby 4.0.9 and 4.0.10, PostgreSQL 16 and 17, Redis 7.4 and 8, with different installed modules. Run `POSTGRES_TEST_IMAGE=postgres:17-alpine REDIS_TEST_IMAGE=redis:8-alpine bin/check-combination jobs notifications` in a committed checkout to test a combination. The script uses transient loopback ports and a temporary module bundle. Run `make check-builder` with Google Chrome to verify browser downloads and all preset manifests.
+
+### Record events
+
+After migration 013, enable `RECORD_EVENT_STORE=true` for transactional snapshot events on core record writes. Use `RecordHistory.new(db, tenant).replay(external_id, through: event_id)` to reconstruct the last state at a sequence. Stored payloads retain field encryption. History begins when enabled. Purge redacts earlier payloads. Keep recording enabled across all writers until historical data is retired.
