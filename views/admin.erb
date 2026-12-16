@@ -95,7 +95,9 @@ nav small{color:#86d5b9;font-size:11px;text-transform:uppercase;letter-spacing:.
 <label>Items<input name="items" required placeholder="id1,id2"></label>
 <label>Condition<select name="condition"><option>completed</option><option>failed</option><option>always</option></select></label>
 <label>Parents</label><fieldset></fieldset><button>Add node</button></form>
-<div id="flow-cards"></div><button id="flow-save">Export workflow</button>
+<p>Drag a parent onto a later node to toggle a dependency. Select outcomes to simulate a branch.</p>
+<label>Revision<input id="flow-version" type="number" min="1" value="1"></label>
+<div id="flow-cards"></div><button id="flow-simulate">Simulate</button><button id="flow-snapshot">Save revision</button><select id="flow-history" aria-label="Saved revision"><option value="">Restore draft</option></select><button id="flow-save">Export workflow</button>
 <% if workflow_enabled %><form id="flow-start" data-csrf="<%= csrf %>"><label>Tenant<input name="tenant" required></label><button>Start workflow</button></form><% end %>
 <p id="flow-result" role="status"></p></section>
 <p>Select parents for a new dependent job. Click a node to add its ID.</p>

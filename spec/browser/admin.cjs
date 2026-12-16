@@ -56,6 +56,11 @@ async function verify(){
       if(name==='second')await page.check('#workflow-editor fieldset input')
       await page.click('#workflow-editor button')
     }
+    await page.click('#flow-snapshot')
+    await page.selectOption('#flow-cards select[aria-label="Outcome first"]','failed')
+    await page.click('#flow-simulate')
+    assert.match(await page.textContent('#flow-result'),/second → skipped/)
+    await page.selectOption('#flow-history','1')
     const download=page.waitForEvent('download')
     await page.click('#flow-save')
     const flow=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'))
