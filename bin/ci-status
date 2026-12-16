@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+sha=$(git rev-parse --verify "${1:-HEAD}^{commit}")
+repo=${GITHUB_REPOSITORY:-alekpopovic/rack-api-template}
+[[ $repo =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || exit 2
+echo "Push runs for $sha"
+curl -fsS --max-time 15 "https://api.github.com/repos/$repo/actions/runs?event=push&head_sha=$sha" |
+ruby -rjson -e 'runs = JSON.parse(STDIN.read).fetch("workflow_runs")
+  abort "No push runs registered. Check Actions settings and dispatch Test, lint and build manually." if runs.empty?
+  runs.each { |r| puts [r["name"], r["status"], r["conclusion"], r["html_url"]].compact.join(" ") }
+  exit 2 if runs.any? { |r| r["conclusion"] == "failure" }'

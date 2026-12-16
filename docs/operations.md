@@ -391,3 +391,5 @@ Schedule make housekeeping daily from the project root. Preview with bin/houseke
 ## Database review and staging
 
 Use BUNDLE_WITH=integrations bundle exec bin/db-review indexes. Inspect invalid builds and reset time before changing indexes. Preview online and append --apply for the concurrent active-record index outside a transaction. Confirm the index is valid and measure writes before retaining it. Use sample COUNT for deterministic JSONL or anonymize TENANT to preserve row counts and version distribution with fresh identifiers and entirely synthetic payloads. Archive partitions are created monthly by Archive.move. Configure standby writers only after arranging external promotion and fencing.
+
+Run bin/ci-status [REF] to distinguish missing push runs from failed jobs on public repositories. The manual publish workflow builds AMD64 and ARM64 images and signs the combined digest after the native smoke test. Registry credentials and a manual dispatch are required.

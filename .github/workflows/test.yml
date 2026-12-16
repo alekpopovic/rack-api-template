@@ -146,6 +146,10 @@ jobs:
         run: bundle exec bin/memory-check
       - name: Build the template gem and clients
         run: make package generate-client && bin/check-package && bin/check-presets && bin/test-upgrade
+      - name: Verify signed plugin lifecycle and web generator
+        run: bash spec/plugin.sh && bash spec/builder.sh
+      - name: Test optional services
+        run: bin/test-extensions
       - name: Check Compose configuration
         run: ./bin/setup --env-only && docker compose -f compose.yaml -f ops/compose.yaml config --no-env-resolution --quiet
       - name: Check optional services and deployment manifests
