@@ -246,6 +246,9 @@ module RackApi
       when "alerts"
         db[:audit_entries].where { status >= 400 }.reverse(:created_at).select(:created_at, :operation, :status, :request_id).limit(100).all
       when "billing"
+        snapshot = File.join(ROOT, "tmp/revenue.json")
+        return JSON.parse(File.read(snapshot)) if filters["report"] == "recurring" && File.file?(snapshot)
+
         db[:billing_events].select_group(:tenant_id, :currency, :kind).select_append { [count(:id).as(:events), sum(:paid).as(:paid_minor_units)] }.limit(100).all
       when "history"
         db[:job_transitions].reverse(:id).limit(100).all

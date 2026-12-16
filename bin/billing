@@ -6,6 +6,26 @@ action, tenant, value, id = ARGV
 abort "Enable billing first" unless RackApi.settings.billing
 billing = RackApi::Billing.new(RackApi.settings)
 case action
+when "report"
+  require_relative "../modules/billing/revenue"
+  client = Stripe::StripeClient.new(ENV.fetch("STRIPE_API_KEY")).v1
+  report = RackApi::Revenue.new
+  RackApi.settings.customers.each_value do |customer|
+    client.subscriptions.list(customer: customer, status: "all", limit: 100).auto_paging_each do |subscription|
+      report.ingest(subscription.to_h)
+    end
+  end
+  File.umask(0o077)
+  File.write("tmp/revenue-#{Process.pid}", JSON.generate(report.report))
+  File.rename("tmp/revenue-#{Process.pid}", "tmp/revenue.json")
+  puts JSON.generate(report.report)
+when "invoice-pdf"
+  client = Stripe::StripeClient.new(ENV.fetch("STRIPE_API_KEY")).v1
+  invoice = client.invoices.retrieve(value)
+  abort "Invoice unavailable" unless invoice.customer == RackApi.settings.customers.fetch(tenant) && invoice.invoice_pdf
+  file = "tmp/invoice-#{SecureRandom.hex(8)}.url"
+  File.open(file, "wx", 0o600) { |out| out.write(invoice.invoice_pdf) }
+  puts file
 when "invoices" then puts JSON.generate(billing.invoices(tenant))
 when "meter" then billing.meter(tenant, Integer(value), id)
 when "checkout", "portal"
