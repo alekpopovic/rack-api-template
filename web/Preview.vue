@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import {ref,computed,watch} from 'vue'
+import {useProfile} from './profile'
+const p=useProfile(),file=ref('bin/profile.json'),text=ref(''),open=ref(false)
+const paths=computed(()=>['bin/profile.json','config/routes.rb','api/controllers/v1/records_controller.rb','bin/design','Gemfile',...p.active.map(id=>'modules/'+id+'/module.json'),...p.schema.map(t=>'services/'+t.name+'/create.rb')])
+let version=0
+async function refresh(){
+ if(!open.value)return
+ const current=++version
+ try{
+  const zip=await p.prepare()
+  const table=p.schema.find(t=>file.value==='services/'+t.name+'/create.rb')
+  const klass=table?.name.split('_').map(s=>s[0].toUpperCase()+s.slice(1)).join('')
+  const content=klass?'# frozen_string_literal: true\n\nmodule '+klass+'\n  class Create < Records::Create\n    CONTRACT = CreateContract\n  end\nend\n':await zip.file(file.value)?.async('string')
+  if(current===version)text.value=content||'Select a file'
+ }catch{if(current===version)text.value='Check project settings'}
+}
+watch([file,open,()=>p.$state],refresh,{deep:true})
+</script>
+<template>
+<details @toggle="open=($event.target as HTMLDetailsElement).open">
+<summary>Preview project files</summary>
+<label>Project file<select v-model="file"><option v-for="path in paths" :key="path">{{path}}</option></select></label>
+<pre class="max-h-80 overflow-auto">{{text}}</pre>
+</details>
+</template>

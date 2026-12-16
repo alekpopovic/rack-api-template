@@ -37,9 +37,9 @@ export const useProfile = defineStore('profile',{
         || data.extra.some((f:unknown)=>typeof f!=='string'||!flags.includes(f)))throw Error()
       this.$patch({...data,extra:Array.from(new Set(data.extra))})
     },
-    async download(){
+    async prepare(){
       if(!/^[a-z][a-z0-9-]{0,47}$/.test(this.name))throw Error('Invalid name')
-      const response=await fetch('./template.zip')
+      const response=await fetch('./template.zip',{cache:'force-cache'})
       if(!response.ok)throw Error('Template unavailable')
       const zip=await JSZip.loadAsync(await response.arrayBuffer())
       const args=['new',this.name,'--preset',this.preset,...this.features.map(flag=>'--'+flag)]
@@ -56,6 +56,10 @@ export const useProfile = defineStore('profile',{
         zip.remove('ops/quality')
         zip.file('config/omitted.json',JSON.stringify(omitted))
       }
+      return zip
+    },
+    async download(){
+      const zip=await this.prepare()
       const output=new JSZip()
       const root=output.folder(this.name)!
       zip.forEach((path,file)=>{if(!file.dir)root.file(path,file.async('uint8array'),{unixPermissions:file.unixPermissions || 0o100644})})
