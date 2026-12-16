@@ -17,13 +17,14 @@ module DesignFields
     result
   end
 
-  def self.sample(schema, fallback)
+  def self.sample(schema, fallback, budget = [512])
+    abort "Sample too complex" if (budget[0] -= 1).negative?
     case schema["type"]
-    when "object" then schema.fetch("properties", {}).transform_values { |value| sample(value, nil) }
+    when "object" then schema.fetch("properties", {}).transform_values { |value| sample(value, nil, budget) }
     when "array"
       count = schema.fetch("minItems", 0)
       abort "Sample array too large" unless (0..10).cover?(count)
-      Array.new(count) { sample(schema.fetch("items", { "type" => "string" }), nil) }
+      Array.new(count) { sample(schema.fetch("items", { "type" => "string" }), nil, budget) }
     when "integer", "number" then schema.fetch("minimum", [fallback || 1, schema.fetch("maximum", 1)].min)
     when "boolean" then true
     else
@@ -60,6 +61,8 @@ module DesignFields
       abort "Invalid default" unless JSONSchemer.schema(schema).valid?(example)
       schema["default"] = example
     end
+    require "json_schemer"
+    abort "Provide a valid field default for this constraint" unless JSONSchemer.schema(schema).valid?(example)
     [schema, example, field.fetch("required", true) && !field.key?("default")]
   end
 end

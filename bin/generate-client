@@ -30,7 +30,7 @@ YAML.safe_load_file("docs/openapi.yaml").fetch("paths").each do |path, methods|
       end
       schema = config.dig("requestBody","content","application/json","schema")
       props = schema.dig("properties","payload","properties")
-      body[:payload] = props.transform_values { |f| {"string"=>"sample","number"=>1.5,"integer"=>1,"boolean"=>true}.fetch(f["type"]) } if props
+      body[:payload] = props.transform_values { |f| f["examples"] ? f["examples"].first : {"string"=>"sample","number"=>1.5,"integer"=>1,"boolean"=>true}.fetch(f["type"]) } if props
       raw = JSON.pretty_generate(body)
       request["body"]={"mode"=>"raw","raw"=>raw}
       headers << {"key"=>"Content-Type","value"=>"application/json"}

@@ -8,6 +8,7 @@ require "tmpdir"
 design = JSON.parse(File.read(ARGV.first || "config/design.json"))
 abort "Invalid design" unless design.is_a?(Array) && design.size.between?(1, 24)
 root = Dir.pwd
+abort "Existing frontend directory. Review it before generation." if File.exist?("frontend") || File.symlink?("frontend")
 Dir.mktmpdir do |dir|
   %w[bin config api contracts services jobs repositories lib docs db spec].each { |name| FileUtils.cp_r(name, dir) if File.directory?(name) }
   Dir.chdir(dir) do
@@ -18,10 +19,12 @@ Dir.mktmpdir do |dir|
       name = table.fetch("name")
       fields = table.fetch("fields")
       abort "Invalid table" unless name.match?(/\A[a-z][a-z0-9_]{0,31}\z/) && !names.include?(name) && fields.size <= 32
+      abort "Reserved type name" if %w[string integer decimal boolean uuid datetime date array json enum].include?(name)
       definitions = {}
       args = fields.map do |field|
         key, type = field.values_at("name", "type")
         abort "Invalid field" unless key.match?(/\A[a-z][a-z0-9_]{0,31}\z/)
+        abort "Invalid reference" if names.include?(type) && (field["required"] == false || field.key?("default"))
         definitions[key] = DesignFields.build(field, names)
         type = names.include?(type) ? "ref=#{type}" : definitions[key].first.fetch("type")
         type = "decimal" if type == "number"

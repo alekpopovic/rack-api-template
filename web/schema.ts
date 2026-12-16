@@ -19,7 +19,10 @@ export function tables(input:unknown):Table[]{
    }
    if(f.unique===true)field.unique=true
    if(f.required===false&&types.includes(f.type))field.required=false
-   if(Object.hasOwn(f,'default'))field.default=f.default
+   if(Object.hasOwn(f,'default')){
+    if(!types.includes(f.type))throw Error()
+    field.default=f.default
+   }
    if(f.rules)field.rules=rules(f.rules)
    return field
   })

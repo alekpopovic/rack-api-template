@@ -193,6 +193,7 @@ when "resource"
     properties = definitions.transform_values(&:first)
     sample = definitions.transform_values { |definition| definition[1] }
   end
+  properties.each { |key, rule| rule["examples"] = [sample.fetch(key)] }
   specification = { "type" => "object", "additionalProperties" => false, "properties" => properties }
   required = definitions ? definitions.select { |_, value| value[2] }.keys : properties.keys
   specification["required"] = required unless required.empty?
