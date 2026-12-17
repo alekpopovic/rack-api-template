@@ -59,8 +59,9 @@ pages.each do |path|
   end
   content = RDoc::Markdown.parse(source).accept(html)
   content.gsub!(/RACKLINK(\d+)END/) { tokens.fetch(Regexp.last_match(1).to_i - 1) } unless tokens.empty?
-  content.gsub!(/<h([1-6]) id="label-[^"]+">([^<]+)<span>/) do |tag|
-    anchor = Regexp.last_match(2).downcase.gsub(/[^a-z0-9 -]/, "").tr(" ", "-")
+  # Older RDoc emits plain heading text or a self-link under a label-* ID.
+  content.gsub!(%r{<h[1-6] id="label-[^"]+">(?:<a href="#label-[^"]+">)?([^<]+)}) do |tag|
+    anchor = Regexp.last_match(1).downcase.gsub(/[^[:alnum:] -]/, "").tr(" ", "-")
     %(<a id="#{anchor}"></a>#{tag})
   end
   pages.each { |doc| content.gsub!(%Q(href="#{doc}"), %Q(href="#{slug.call(doc)}.html")) }

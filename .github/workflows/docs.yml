@@ -39,6 +39,8 @@ jobs:
           test -s tmp/site/branding/banner.svg
           grep -q 'src="branding/banner.svg"' tmp/site/README.html
           grep -q 'href="REFERENCE.html#configuration"' tmp/site/README.html
+          grep -q 'id="configuration"' tmp/site/REFERENCE.html
+          grep -q 'id="generate-a-project"' tmp/site/README.html
           unzip -tq tmp/site/rack-api-brand.zip
           test -s tmp/site/builder/index.html
           unzip -tq tmp/site/builder/template.zip
