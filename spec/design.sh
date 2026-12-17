@@ -8,7 +8,7 @@ cd "$dir"
 echo '[{"name":"authors","fields":[{"name":"name","type":"string","index":true}]},{"name":"books","fields":[{"name":"writer_id","type":"authors","index":true},{"name":"genre","type":"enum","values":["fiction","poetry"],"default":"fiction"},{"name":"details","type":"json","rules":{"required":["pages"],"properties":{"pages":{"type":"integer","minimum":1}}}},{"name":"code","type":"uuid","required":false,"unique":true}]}]' >config/design.json
 bundle exec bin/design >/dev/null
 test -s frontend/app.js
-bin/demo-data 2 >demo.jsonl
+bundle exec bin/demo-data 2 >demo.jsonl
 ruby -rjson -e 'rows = File.readlines("demo.jsonl").map { |s| JSON.parse(s) }
   abort unless rows.size == 4 && rows.last.dig("payload", "writer_id") == rows[1]["external_id"]'
 RACK_ENV=test bundle exec ruby -r ./config/boot -e '

@@ -12,7 +12,7 @@ Plan je ažuriran 17. decembra 2026. Brojevi prate prvobitni spisak od 30 predlo
 | 3–5 | Dizajner podržava UUID, datum, vremensku oznaku, JSON objekat, niz i enum. Veze koriste spoljne identifikatore, a veze više-prema-više koriste spojnu tabelu. Jedinstvenost važi unutar jednog klijenta. |
 | 6–7 | SQL uvoz prepoznaje jednostavne CREATE TABLE naredbe sa osnovnim tipovima i direktnim referencama. OpenAPI 3 uvoz prenosi modele, deo ograničenja i ugnježdene objekte. Pregledajte rezultat pre generisanja. Ciklične veze i proizvoljne operacije nisu podržane. |
 | 8 | Simulator čuva probne odgovore u memoriji kartice. Za proveru dozvola, validacije i upisa potrebno je pokrenuti API. |
-| 9–11 | Posle pokretanja `bundle exec bin/design`, modeli su dostupni u odeljku System admin panela i u generisanom Vue 3 projektu u `frontend/`. Komanda `bin/demo-data 5` ispisuje pet primera po modelu u JSONL formatu bez upisa u bazu. |
+| 9–11 | Posle pokretanja `bundle exec bin/design`, modeli su dostupni u odeljku System admin panela i u generisanom Vue 3 projektu u `frontend/`. Komanda `bundle exec bin/demo-data 5` ispisuje pet primera po modelu u JSONL formatu bez upisa u bazu. |
 | 30 | `bin/disk-budget` prikazuje stanje lokalnog Docker keša ispod praga od 16 GiB. Opcija `--apply` čisti neiskorišćeni keš stariji od 24 sata. Oslobođeni prostor zavisi od slojeva koje slike i dalje koriste. |
 
 ## Prva etapa — pouzdan generator
