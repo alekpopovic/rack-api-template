@@ -1,7 +1,6 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-
 { "social-preview" => [1280, 640], "avatar" => [512, 512], "favicon" => [64, 64] }.each do |name, size|
   png = File.binread("branding/#{name}.png")
   abort "Invalid #{name} PNG" unless png.start_with?("\x89PNG\r\n\x1a\n".b) && png[16, 8].unpack("NN") == size

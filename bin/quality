@@ -12,7 +12,7 @@ ruby -rjson -rtime -e '
   names = code.scan(/^\s*def (?:self\.)?([a-z_]\w*)/).flatten.uniq
   references = code.scan(/\b\w+\b/).tally
   suspects = names.select { |name| references[name] == 1 }
-  missing = Dir["README.md", "docs/**/*.md"].flat_map do |doc|
+  missing = Dir["README.md", "REFERENCE.md", "branding/README.md", "docs/**/*.md"].flat_map do |doc|
     File.read(doc).scan(/\]\(([^) #]+)(?:#[^)]*)?\)/).flatten.reject do |link|
       link.include?(":") || File.exist?(File.expand_path(link, File.dirname(doc)))
     end.map { |link| [doc, link] }

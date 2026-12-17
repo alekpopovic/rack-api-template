@@ -35,6 +35,11 @@ jobs:
       - name: Check publication bundle
         run: |
           test -s tmp/site/index.html
+          test -s tmp/site/REFERENCE.html
+          test -s tmp/site/branding/banner.svg
+          grep -q 'src="branding/banner.svg"' tmp/site/README.html
+          grep -q 'href="REFERENCE.html#configuration"' tmp/site/README.html
+          unzip -tq tmp/site/rack-api-brand.zip
           test -s tmp/site/builder/index.html
           unzip -tq tmp/site/builder/template.zip
           test -z "$(unzip -Z1 tmp/site/builder/template.zip | grep -E '(^|/)(\.env|[^/]+\.(key|pem))$' || true)"

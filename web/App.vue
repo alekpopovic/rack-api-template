@@ -40,7 +40,7 @@ async function save(){
 </script>
 <template>
 <main class="mx-auto max-w-6xl px-5 py-10">
-  <a href="../" class="font-mono text-sm">← RACK / API</a>
+  <a href="../"><img src="../branding/wordmark-light.svg" width="136" height="33" alt="Rack API home"></a>
   <h1 class="mt-8 text-5xl font-semibold tracking-tight">Build your API</h1>
   <p class="my-5">Choose a starting point. Your project is packaged in this browser.</p>
   <form @submit.prevent="save" class="grid gap-6 lg:grid-cols-2">
