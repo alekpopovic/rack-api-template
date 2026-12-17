@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+
+{ "social-preview" => [1280, 640], "avatar" => [512, 512], "favicon" => [64, 64] }.each do |name, size|
+  png = File.binread("branding/#{name}.png")
+  abort "Invalid #{name} PNG" unless png.start_with?("\x89PNG\r\n\x1a\n".b) && png[16, 8].unpack("NN") == size
+  abort "Preview too large" if png.bytesize >= 1_000_000
+end
+%w[banner social-preview avatar favicon mark-light mark-dark mark-mono wordmark-light wordmark-dark].each do |name|
+  svg = File.read("branding/#{name}.svg")
+  abort "Invalid #{name} artwork" unless svg.start_with?("<svg ") && svg.include?("<title>") && svg.include?("viewBox=")
+  abort "External or active SVG content in #{name}" if svg.match?(/<script|<foreignObject|href=|@import|url\((?!#)/i)
+end
+puts "Verified Rack API artwork"

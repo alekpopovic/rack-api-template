@@ -25,6 +25,8 @@ Dockerfile*
 Makefile
 Procfile.dev
 README.md
+REFERENCE.md
+branding
 AGENTS.md
 ops
 bench

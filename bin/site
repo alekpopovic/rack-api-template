@@ -12,6 +12,7 @@ html = renderer.instance_method(:initialize).parameters.any? { |kind, _| kind ==
 
 root = "tmp/site"
 FileUtils.mkdir_p(root)
+FileUtils.cp_r("branding", root)
 doc = YAML.safe_load_file("docs/openapi.yaml")
 File.write("#{root}/openapi.json", JSON.generate(doc))
 File.write("#{root}/playground.html", File.read("docs/index.html").sub(%r{<a href="/docs/console">.*?</a>}, "").gsub("/openapi.json","./openapi.json").sub("validatorUrl: null","validatorUrl: null, supportedSubmitMethods: []"))

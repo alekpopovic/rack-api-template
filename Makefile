@@ -302,3 +302,10 @@ check-builder: builder
 .PHONY: readiness
 readiness:
 	bin/readiness
+
+.PHONY: brand
+brand:
+	@mkdir -p tmp/site
+	@ruby bin/check-brand
+	@zip -q -X -FS tmp/site/rack-api-brand.zip branding/*.svg branding/*.png branding/README.md LICENSE
+	@unzip -tq tmp/site/rack-api-brand.zip

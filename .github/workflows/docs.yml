@@ -31,6 +31,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make builder
+      - run: make brand
       - name: Check publication bundle
         run: |
           test -s tmp/site/index.html
