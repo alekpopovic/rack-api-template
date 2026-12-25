@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: docker/setup-buildx-action@3f5ea3913cb64e6277fd69354f5ed14f01d62efd
-      - uses: docker/build-push-action@04d6ebaa048404642a60d61129ca2aaf069f26ae
+      - uses: docker/build-push-action@37a9a50a6e0ab3f85e96699f7746522ae80dce0c
         with:
           context: .
           build-args: BUNDLE_WITH=integrations
@@ -189,7 +189,7 @@ jobs:
       - name: Audit dependencies
         run: bundle exec bundle-audit check --update
       - uses: docker/setup-buildx-action@3f5ea3913cb64e6277fd69354f5ed14f01d62efd
-      - uses: docker/build-push-action@04d6ebaa048404642a60d61129ca2aaf069f26ae
+      - uses: docker/build-push-action@37a9a50a6e0ab3f85e96699f7746522ae80dce0c
         with:
           context: .
           tags: rack-api:test
