@@ -69,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: printf '%s\n' "${{ matrix.ruby }}" > .ruby-version
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b
         with:
           ruby-version: ${{ matrix.ruby }}
       - run: bundle install && make test
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b
       - run: BUNDLE_WITH=integrations bundle install
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b
       - run: bin/release-info >> "$GITHUB_STEP_SUMMARY"
       - name: Prepare release candidate
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -138,7 +138,7 @@ jobs:
           if [[ -n "$release" ]] && git cat-file -e "$release:docs/openapi.yaml" 2>/dev/null; then
             make breaking BASE_REF="$release"
           fi
-      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           bundler-cache: true
       - name: Load application classes
